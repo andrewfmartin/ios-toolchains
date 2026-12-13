@@ -39,7 +39,7 @@ jobs:
           needs_exe_wrapper = true
           pkg_config_libdir = []
           EOF
-            meson setup "build-$sdk" glib --cross-file "$sdk.ini" --prefix "$PWD/dist/$sdk" --libdir lib --buildtype release --default-library static --force-fallback-for=libpcre2-8,libffi,zlib -Dpcre2:jit=false -Dtests=false -Dintrospection=disabled -Dnls=disabled -Dman-pages=disabled -Dsysprof=disabled -Dlibelf=disabled -Dselinux=disabled -Dlibmount=disabled -Ddtrace=disabled -Dsystemtap=disabled
+            meson setup "build-$sdk" glib --cross-file "$sdk.ini" --prefix "$PWD/dist/$sdk" --libdir lib --buildtype release --default-library static --force-fallback-for=libpcre2-8,libffi,zlib -Dpcre2:jit=disabled -Dtests=false -Dintrospection=disabled -Dnls=disabled -Dman-pages=disabled -Dsysprof=disabled -Dlibelf=disabled -Dselinux=disabled -Dlibmount=disabled -Ddtrace=disabled -Dsystemtap=disabled
             meson compile -C "build-$sdk"
             meson install -C "build-$sdk"
             for lib in glib gobject gio; do

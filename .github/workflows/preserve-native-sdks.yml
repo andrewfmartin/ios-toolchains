@@ -1,0 +1,45 @@
+name: Preserve verified native SDKs
+on:
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: preserve-native-sdks-2026-12-13
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Preserve original ZIPs without rebuilding
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/sdk-release"
+          cd "$RUNNER_TEMP/sdk-release"
+          tag=native-sdk-2026-12-13
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite assets."
+            exit 1
+          fi
+          fetch() {
+            local id="$1" name="$2" digest="$3"
+            curl --proto '=https' --proto-redir '=https' --fail --location --retry 2 \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H 'Accept: application/vnd.github+json' \
+              -H 'X-GitHub-Api-Version: 2022-11-28' \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$name"
+            printf '%s  %s\n' "$digest" "$name" | sha256sum -c -
+            unzip -tq "$name"
+          }
+          fetch 16655057287 compression-suite-ios-arm64.zip 488e86fa5591a18c13d27c74b665d36f49f7d4c01ef84535ab30f693b3adac4e
+          fetch 16655584465 data-engines-ios-arm64.zip 153a44b0d3c4c638a8f238ace51174211c41e8a0d652a36ad5cbaac837bc8963
+          sha256sum compression-suite-ios-arm64.zip data-engines-ios-arm64.zip > SHA256SUMS
+          gh release create "$tag" compression-suite-ios-arm64.zip data-engines-ios-arm64.zip SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Native iOS SDKs — 2026-12-13" \
+            --notes "Preserves the exact verified public CI artifact ZIPs from runs 49063118969 and 49066513404. Nine static libraries for ARM64 iOS device and simulator. Includes upstream license notices within the archives. Host smoke tests and cross-link checks passed; app integration and physical-device execution are not verified. No private application source or user datasets."
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url,assets

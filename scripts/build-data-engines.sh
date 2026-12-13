@@ -51,13 +51,13 @@ build() {
   cp "$WORK/src/simdjson/simdjson.h" "$p/simdjson/include/"
   xcrun --sdk "$sdk" clang++ -target "$target" -isysroot "$sdkroot" -std=c++20 \
     -I"$p/pcre2/include" -I"$p/deflate/include" -I"$p/nanoarrow/include" -I"$p/xxhash/include" -I"$p/simdjson/include" \
-    "$ROOT/tests/data_engines_smoke.cpp" "$p/pcre2/lib/libpcre2-8.a" "$p/deflate/lib/libdeflate.a" "$p/nanoarrow/lib/libnanoarrow.a" "$p/xxhash/lib/libxxhash.a" "$p/simdjson/lib/libsimdjson.a" -o "$p/smoke"
+    "$ROOT/tests/data_engines_smoke.cpp" "$p/pcre2/lib/libpcre2-8.a" "$p/deflate/lib/libdeflate.a" "$p/nanoarrow/lib/libnanoarrow_static.a" "$p/xxhash/lib/libxxhash.a" "$p/simdjson/lib/libsimdjson.a" -o "$p/smoke"
   if [[ "$name" == host ]]; then "$p/smoke"; fi
 }
 build host macosx arm64-apple-macos
 build iphoneos iphoneos arm64-apple-ios16.0
 build iphonesimulator iphonesimulator arm64-apple-ios16.0-simulator
-for spec in 'pcre2 pcre2-8' 'deflate deflate' 'nanoarrow nanoarrow' 'xxhash xxhash' 'simdjson simdjson'; do
+for spec in 'pcre2 pcre2-8' 'deflate deflate' 'nanoarrow nanoarrow_static' 'xxhash xxhash' 'simdjson simdjson'; do
   read -r engine lib <<< "$spec"
   for slice in iphoneos iphonesimulator; do
     xcrun lipo "$WORK/$slice/$engine/lib/lib$lib.a" -verify_arch arm64

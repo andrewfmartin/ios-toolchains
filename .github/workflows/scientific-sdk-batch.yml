@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [gdal, hdf-netcdf, xml, imaging, arrow-parquet, runtime, python]
+        group: [gdal, hdf-netcdf, xml, imaging, arrow-parquet, runtime, python, blas]
     name: SDK / ${{ matrix.group }}
     runs-on: macos-26
     timeout-minutes: 90
@@ -33,25 +33,24 @@ jobs:
           bash -n scripts/build-science-batch.sh
           python3 -m py_compile scripts/science-runtime-audit.py scripts/science-python-audit.py
       - name: Build native SDKs and test fixtures
-        if: matrix.group != 'runtime' && matrix.group != 'python'
+        if: matrix.group != 'runtime' && matrix.group != 'python' && matrix.group != 'blas'
         run: bash scripts/build-science-batch.sh "$SDK_GROUP"
       - name: Verify Node and DuckDB embedding APIs
         if: matrix.group == 'runtime'
         run: python3 scripts/science-runtime-audit.py "$PWD/.build/science" "$PWD/dist-science" "$PWD/science-report"
       - name: Check Accelerate BLAS and LAPACK on host and iOS targets
-        if: matrix.group == 'python'
+        if: matrix.group == 'blas'
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p science-report .build/science
           cat > .build/science/accelerate.c <<'EOF'
-          #define ACCELERATE_NEW_LAPACK
           #include <Accelerate/Accelerate.h>
           #include <math.h>
           int main(void) {
               double a[] = {1,2,3}, b[] = {4,5,6};
               if (fabs(cblas_ddot(3,a,1,b,1)-32.0)>1e-12) return 1;
-              __LAPACK_int n=2, nrhs=1, lda=2, ldb=2, piv[2], info=0;
+              __CLPK_integer n=2, nrhs=1, lda=2, ldb=2, piv[2], info=0;
               double m[]={2,0,0,4}, rhs[]={6,8};
               dgesv_(&n,&nrhs,m,&lda,piv,rhs,&ldb,&info);
               return info || fabs(rhs[0]-3)>1e-12 || fabs(rhs[1]-2)>1e-12;
@@ -103,5 +102,44 @@ jobs:
           path: |
             science-report/
             releases-science/
+          if-no-files-found: warn
+          retention-days: 30
+  wheels:
+    name: CPython 3.15 wheel / ${{ matrix.package }}
+    needs: build
+    if: always() && !cancelled()
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        package: [numpy, pandas, scipy, shapely, pyproj, geopandas, pyogrio, GDAL, pyarrow, h5py, netCDF4, lxml, Pillow, matplotlib, contourpy, kiwisolver, cftime]
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+      PACKAGE: ${{ matrix.package }}
+      GH_TOKEN: ${{ github.token }}
+      IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install pinned wheel builder
+        run: |
+          set -euo pipefail
+          xcodebuild -version | grep -Fx 'Xcode 26.4.1'
+          python3 -m venv .build/wheel-tool
+          .build/wheel-tool/bin/python -m pip install cibuildwheel==4.3.5 packaging==25.0
+          .build/wheel-tool/bin/python -m pip freeze > wheel-builder-lock.txt
+      - name: Retrieve compatible wheels or attempt cross-build
+        run: .build/wheel-tool/bin/python scripts/build-ios-wheel-candidate.py "$PACKAGE"
+      - name: Preserve wheel candidates and link audit (not runtime verified)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wheel-${{ matrix.package }}
+          path: |
+            wheel-candidate/
+            wheel-builder-lock.txt
           if-no-files-found: warn
           retention-days: 30

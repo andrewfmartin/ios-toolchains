@@ -1,0 +1,58 @@
+name: Verify Node 24 iOS SDK
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: verify-node24
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: macos-26
+    timeout-minutes: 10
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+    steps:
+      - name: Download checksum-pinned upstream SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d "$DEVELOPER_DIR"
+          xcodebuild -version
+          mkdir -p "$RUNNER_TEMP/node24"
+          cd "$RUNNER_TEMP/node24"
+          curl --proto '=https' --proto-redir '=https' --fail --location --retry 2 -o nodejs-mobile-ios-24.22.1-0.zip https://github.com/fogtape/nodejs-mobile/releases/download/v24.22.1-0/nodejs-mobile-ios-24.22.1-0.zip
+          printf '%s  %s\n' 3fa1b8fb0720768b01c2e0dae3a17e788476e8c1613a1d9a54e206793b45326e nodejs-mobile-ios-24.22.1-0.zip | shasum -a 256 -c -
+          unzip -tq nodejs-mobile-ios-24.22.1-0.zip
+          mkdir unpacked
+          ditto -x -k nodejs-mobile-ios-24.22.1-0.zip unpacked
+      - name: Verify XCFramework platforms and binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/node24"
+          python3 - <<'PY'
+          import pathlib, plistlib, subprocess
+          roots = list(pathlib.Path("unpacked").rglob("NodeMobile.xcframework"))
+          assert len(roots) == 1, roots
+          root = roots[0]
+          with (root / "Info.plist").open("rb") as fp:
+              info = plistlib.load(fp)
+          seen = set()
+          for item in info["AvailableLibraries"]:
+              if item["SupportedPlatform"] != "ios" or "arm64" not in item["SupportedArchitectures"]:
+                  continue
+              kind = item.get("SupportedPlatformVariant", "device")
+              lib = root / item["LibraryIdentifier"] / item["LibraryPath"]
+              if lib.suffix == ".framework":
+                  with (lib / "Info.plist").open("rb") as fp:
+                      binary = lib / plistlib.load(fp)["CFBundleExecutable"]
+              else:
+                  binary = lib
+              assert binary.is_file(), binary
+              subprocess.run(["xcrun", "lipo", str(binary), "-verify_arch", "arm64"], check=True)
+              print(kind, binary)
+              seen.add(kind)
+          assert {"device", "simulator"} <= seen, seen
+          PY
+          echo 'Verified upstream SDK digest and advertised ARM64 device/simulator slices. No runtime execution, app integration or physical device testing.' >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,55 @@
+name: Build GLib iOS SDK
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 35
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+    steps:
+      - run: brew install meson ninja pkgconf
+      - name: Fetch GLib source
+        run: |
+          set -eux
+          git clone --depth 1 --branch 2.86.0 https://github.com/GNOME/glib.git glib
+          git -C glib rev-parse HEAD | tee source-revision.txt
+      - name: Build native static libraries
+        run: |
+          set -eux
+          for sdk in iphoneos iphonesimulator; do
+            target=arm64-apple-ios16.0
+            if [ "$sdk" = iphonesimulator ]; then target="$target-simulator"; fi
+            root="$(xcrun --sdk "$sdk" --show-sdk-path)"
+            cat > "$sdk.ini" <<EOF
+          [binaries]
+          c = ['$(xcrun --find clang)', '-target', '$target', '-isysroot', '$root']
+          cpp = ['$(xcrun --find clang++)', '-target', '$target', '-isysroot', '$root']
+          ar = '$(xcrun --find ar)'
+          strip = '$(xcrun --find strip)'
+          pkg-config = '$(which pkg-config)'
+          [host_machine]
+          system = 'darwin'
+          cpu_family = 'aarch64'
+          cpu = 'arm64'
+          endian = 'little'
+          [properties]
+          needs_exe_wrapper = true
+          pkg_config_libdir = []
+          EOF
+            meson setup "build-$sdk" glib --cross-file "$sdk.ini" --prefix "$PWD/dist/$sdk" --libdir lib --buildtype release --default-library static --force-fallback-for=libpcre2-8,libffi,zlib -Dtests=false -Dintrospection=disabled -Dnls=disabled -Dman-pages=disabled -Dsysprof=disabled -Dlibelf=disabled -Dselinux=disabled -Dlibmount=disabled -Ddtrace=disabled -Dsystemtap=disabled
+            meson compile -C "build-$sdk"
+            meson install -C "build-$sdk"
+            for lib in glib gobject gio; do
+              xcrun lipo "dist/$sdk/lib/lib$lib-2.0.a" -verify_arch arm64
+            done
+          done
+          cp source-revision.txt dist/
+          cp glib/COPYING dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: glib-ios-arm64
+          path: dist/
+          if-no-files-found: error

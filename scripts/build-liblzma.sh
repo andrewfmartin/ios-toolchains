@@ -33,7 +33,7 @@ for sdk in iphoneos iphonesimulator; do
   target="arm64-apple-ios$MIN_IOS"
   if [[ "$sdk" == iphonesimulator ]]; then target="$target-simulator"; fi
   xcrun --sdk "$sdk" clang -target "$target" -isysroot "$(xcrun --sdk "$sdk" --show-sdk-path)" -I"$WORK/$sdk-install/include" "$ROOT/tests/liblzma_smoke.c" "$WORK/$sdk-install/lib/liblzma.a" -o "$WORK/$sdk-smoke"
-  xcrun lipo -verify_arch arm64 "$WORK/$sdk-install/lib/liblzma.a"
+  xcrun lipo "$WORK/$sdk-install/lib/liblzma.a" -verify_arch arm64
 done
 test ! -e "$DIST/liblzma.xcframework" || { echo 'Remove existing dist/liblzma.xcframework before rebuilding'; exit 1; }
 xcodebuild -create-xcframework -library "$WORK/iphoneos-install/lib/liblzma.a" -headers "$WORK/iphoneos-install/include" -library "$WORK/iphonesimulator-install/lib/liblzma.a" -headers "$WORK/iphonesimulator-install/include" -output "$DIST/liblzma.xcframework"

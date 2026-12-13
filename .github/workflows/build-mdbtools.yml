@@ -1,0 +1,220 @@
+name: Validate GLib and build MDB Tools iOS SDK
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 35
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+      MDB_REV: b81b1c92715727c58adda2647ec1f2d61a2566c7
+      GLIB_REV: e33be08bda99f453e497064e9e021d6306bbeb7d
+      GLIB_ZIP_SHA: 6e5ef4615fc72ed463699acbb0f64ab8bc94c567c88bb464790e71dfaea7cf93
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install host build tools
+        run: brew install autoconf automake libtool gettext pkgconf glib bison flex maven
+      - name: Fetch exact GLib build and MDB Tools source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euxo pipefail
+          gh api repos/andrewfmartin/ios-toolchains/actions/artifacts/16693243500/zip > glib-original.zip
+          echo "$GLIB_ZIP_SHA  glib-original.zip" | shasum -a 256 -c
+          unzip -q glib-original.zip -d glib-sdk
+          test "$(cat glib-sdk/source-revision.txt)" = "$GLIB_REV"
+          git clone https://github.com/mdbtools/mdbtools.git mdb-source
+          git -C mdb-source checkout --detach "$MDB_REV"
+          test "$(git -C mdb-source rev-parse HEAD)" = "$MDB_REV"
+          export PATH="$(brew --prefix gettext)/bin:$(brew --prefix bison)/bin:$(brew --prefix flex)/bin:$PATH"
+          (cd mdb-source && autoreconf -fi)
+      - name: GLib smoke fixture and host execution
+        run: |
+          set -euxo pipefail
+          cat > glib-smoke.c <<'EOF'
+          #include <glib.h>
+          #include <glib-unix.h>
+          #include <gio/gio.h>
+          #include <unistd.h>
+          #include <string.h>
+          static gpointer worker(gpointer p) { return p; }
+          int main(void) {
+              GError *error = NULL;
+              const gchar *str = "café 水";
+              glong n = 0;
+              gunichar2 *wide = g_utf8_to_utf16(str, -1, NULL, &n, &error);
+              g_assert_no_error(error);
+              gchar *back = g_utf16_to_utf8(wide, n, NULL, NULL, &error);
+              g_assert_no_error(error);
+              g_assert_cmpstr(str, ==, back);
+              g_free(wide); g_free(back);
+              GHashTable *h = g_hash_table_new(g_str_hash, g_str_equal);
+              g_hash_table_insert(h, "key", (gpointer)str);
+              g_assert_cmpstr(g_hash_table_lookup(h, "key"), ==, str);
+              g_hash_table_unref(h);
+              GThread *t = g_thread_new("worker", worker, (gpointer)str);
+              g_assert(g_thread_join(t) == str);
+              GRegex *rx = g_regex_new("水$", 0, 0, &error);
+              g_assert_no_error(error);
+              g_assert(g_regex_match(rx, str, 0, NULL));
+              g_regex_unref(rx);
+              gint fds[2];
+              g_assert(g_unix_open_pipe(fds, 0, &error));
+              g_assert_no_error(error);
+              char c = 0;
+              g_assert_cmpint(write(fds[1], "a", 1), ==, 1);
+              g_assert_cmpint(read(fds[0], &c, 1), ==, 1);
+              g_assert_cmpint(c, ==, 'a');
+              close(fds[0]); close(fds[1]);
+              GInputStream *in = g_memory_input_stream_new_from_data(str, strlen(str), NULL);
+              char out[64] = {0};
+              g_assert_cmpint(g_input_stream_read(in, out, sizeof(out)-1, NULL, &error), ==, strlen(str));
+              g_assert_no_error(error);
+              g_assert_cmpstr(out, ==, str);
+              g_object_unref(in);
+              g_print("GLib smoke OK\n");
+              return 0;
+          }
+          EOF
+          clang glib-smoke.c $(pkg-config --cflags --libs gio-2.0) -o glib-host-smoke
+          ./glib-host-smoke
+      - name: Generate synthetic Jet and ACE databases and test host MDB Tools
+        run: |
+          set -euxo pipefail
+          export PATH="$(brew --prefix bison)/bin:$(brew --prefix flex)/bin:$PATH"
+          cp -R mdb-source mdb-host
+          (cd mdb-host && ./configure --disable-shared --enable-static --enable-glib --disable-man --with-bash-completion-dir=no --disable-as-needed && grep -q '#include <glib.h>' include/mdbtools.h && make -j"$(sysctl -n hw.logicalcpu)" -C src/libmdb && make -j"$(sysctl -n hw.logicalcpu)" -C src/util mdb-tables mdb-schema mdb-export)
+          mkdir fixtures
+          cat > fixtures/pom.xml <<'EOF'
+          <project xmlns="http://maven.apache.org/POM/4.0.0">
+          <modelVersion>4.0.0</modelVersion><groupId>local.fixture</groupId><artifactId>access-fixture</artifactId><version>1</version>
+          <dependencies><dependency><groupId>com.healthmarketscience.jackcess</groupId><artifactId>jackcess</artifactId><version>4.0.7</version></dependency></dependencies>
+          </project>
+          EOF
+          cat > fixtures/Generate.java <<'EOF'
+          import com.healthmarketscience.jackcess.*;
+          import java.io.File;
+          public class Generate {
+            static void create(Database.FileFormat fmt, String path) throws Exception {
+              try(Database db = DatabaseBuilder.create(fmt, new File(path))) {
+                Table t = new TableBuilder("Fixture")
+                  .addColumn(new ColumnBuilder("ID", DataType.LONG))
+                  .addColumn(new ColumnBuilder("Label", DataType.TEXT).setLengthInUnits(100))
+                  .addColumn(new ColumnBuilder("Value", DataType.DOUBLE))
+                  .addColumn(new ColumnBuilder("Memo", DataType.MEMO))
+                  .toTable(db);
+                t.addRow(1, "café 水", 12.5, "comma, quote \" and\nnewline");
+                t.addRow(2, null, -3.25, "long field ".repeat(300));
+              }
+            }
+            public static void main(String[] args) throws Exception {
+              create(Database.FileFormat.V2000, "fixture.mdb");
+              create(Database.FileFormat.V2007, "fixture.accdb");
+            }
+          }
+          EOF
+          (cd fixtures && mvn -B -q org.apache.maven.plugins:maven-dependency-plugin:3.6.1:build-classpath -Dmdep.outputFile=classpath && java -cp "$(cat classpath)" Generate.java)
+          for db in fixtures/fixture.mdb fixtures/fixture.accdb; do
+            shasum -a 256 "$db" > "$db.sha256"
+            mdb-host/src/util/mdb-tables -1 "$db" | grep -Fx Fixture
+            mdb-host/src/util/mdb-schema "$db" sqlite > "$db.schema"
+            grep -qi Fixture "$db.schema"
+            mdb-host/src/util/mdb-export --null=__NULL__ --bin=hex "$db" Fixture > "$db.csv"
+            python3 - "$db.csv" <<'PY'
+          import csv, sys
+          with open(sys.argv[1], encoding="utf-8", newline="") as f:
+              rows = list(csv.DictReader(f))
+          assert len(rows) == 2, rows
+          assert rows[0]["ID"] == "1" and rows[0]["Label"] == "café 水", rows
+          assert float(rows[0]["Value"]) == 12.5
+          assert rows[0]["Memo"] == 'comma, quote " and\nnewline'
+          assert rows[1]["ID"] == "2" and rows[1]["Label"] == "__NULL__", rows
+          assert float(rows[1]["Value"]) == -3.25
+          assert rows[1]["Memo"] == "long field " * 300
+          PY
+            shasum -a 256 -c "$db.sha256"
+          done
+      - name: Verify GLib archive platforms and cross-build MDB Tools
+        run: |
+          set -euxo pipefail
+          export PATH="$(brew --prefix bison)/bin:$(brew --prefix flex)/bin:$PATH"
+          mkdir -p candidate
+          for sdk in iphoneos iphonesimulator; do
+            prefix="$PWD/glib-sdk/$sdk"
+            target=arm64-apple-ios16.0
+            platform=2
+            if [ "$sdk" = iphonesimulator ]; then target="$target-simulator"; platform=7; fi
+            root="$(xcrun --sdk "$sdk" --show-sdk-path)"
+            cc="$(xcrun --find clang)"
+            export PKG_CONFIG_PATH=
+            export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig"
+            unset PKG_CONFIG_SYSROOT_DIR
+            python3 - "$prefix" <<'PY'
+          from pathlib import Path
+          import re, sys
+          prefix = Path(sys.argv[1])
+          for p in (prefix / "lib/pkgconfig").glob("*.pc"):
+              s = p.read_text()
+              s, n = re.subn(r"(?m)^prefix=.*$", "prefix=" + str(prefix), s)
+              if n: p.write_text(s)
+          PY
+            pkg-config --modversion gio-2.0 glib-2.0
+            pkg-config --static --cflags --libs gio-2.0
+            for lib in glib-2.0 gobject-2.0 gio-2.0 pcre2-8 ffi z; do
+              archive="$prefix/lib/lib$lib.a"
+              xcrun lipo "$archive" -verify_arch arm64
+              xcrun otool -l "$archive" > "$sdk-$lib-loadcommands.txt"
+              python3 - "$sdk-$lib-loadcommands.txt" "$platform" <<'PY'
+          import re, sys
+          s = open(sys.argv[1]).read()
+          platforms = re.findall(r"(?m)^\s*platform\s+(\S+)", s)
+          expected = {"2": {"2", "ios"}, "7": {"7", "iossimulator", "ios_simulator"}}[sys.argv[2]]
+          assert platforms and all(p.lower() in expected for p in platforms), platforms
+          versions = re.findall(r"(?m)^\s*minos\s+(\d+(?:\.\d+)*)", s)
+          assert versions and all(tuple(map(int, v.split("."))) <= (16,0,0) for v in versions), versions
+          PY
+            done
+            "$cc" -target "$target" -isysroot "$root" glib-smoke.c $(pkg-config --static --cflags --libs gio-2.0) -o "$sdk-glib-smoke"
+            cp -R mdb-source "mdb-$sdk"
+            dest="$PWD/candidate/$sdk"
+            mkdir -p "$dest/lib" "$dest/include" "$dest/link-checks"
+            (
+              cd "mdb-$sdk"
+              CC="$cc -target $target -isysroot $root" CXX="$(xcrun --find clang++) -target $target -isysroot $root" \
+                AR="$(xcrun --find ar)" RANLIB="$(xcrun --find ranlib)" \
+                GLIB_CFLAGS="$(pkg-config --cflags glib-2.0)" GLIB_LIBS="$(pkg-config --static --libs glib-2.0)" \
+                ./configure --build="$(build-aux/config.guess)" --host=aarch64-apple-darwin --disable-shared --enable-static --enable-glib --disable-man --with-bash-completion-dir=no --disable-as-needed
+              grep -q '#include <glib.h>' include/mdbtools.h
+              make -j"$(sysctl -n hw.logicalcpu)" -C src/libmdb
+              make -j"$(sysctl -n hw.logicalcpu)" -C src/util mdb-tables mdb-schema mdb-export
+              cp src/libmdb/.libs/libmdb.a "$dest/lib/"
+              cp include/mdbtools.h include/mdbver.h "$dest/include/"
+              cp src/util/mdb-tables src/util/mdb-schema src/util/mdb-export "$dest/link-checks/"
+              xcrun lipo "$dest/lib/libmdb.a" -verify_arch arm64
+              if xcrun nm "$dest/lib/libmdb.a" | grep -E ' [Tt] _g_malloc$'; then echo "Unexpected fake GLib implementation"; exit 1; fi
+            )
+            cp "$sdk-glib-smoke" "$dest/link-checks/"
+            cp "$sdk"-*-loadcommands.txt "$dest/"
+            for exe in "$dest/link-checks/"*; do
+              xcrun vtool -show-build "$exe"
+              xcrun lipo "$exe" -verify_arch arm64
+            done
+          done
+      - name: Package validation candidate (not a production release)
+        run: |
+          set -euxo pipefail
+          mkdir -p candidate/provenance candidate/fixtures
+          cp glib-original.zip candidate/provenance/
+          cp fixtures/fixture.* candidate/fixtures/
+          cp mdb-source/COPYING* candidate/provenance/
+          git -C mdb-source archive --format=tar.gz -o "$PWD/candidate/provenance/mdb-source.tar.gz" "$MDB_REV"
+          printf 'GLib source: %s\nGLib artifact SHA256: %s\nMDB Tools source: %s\nHost: GLib smoke + synthetic MDB and ACCDB tests\nTargets: cross-link only; no simulator or device execution\n' "$GLIB_REV" "$GLIB_ZIP_SHA" "$MDB_REV" > candidate/provenance/validation.txt
+          (cd candidate && find . -type f ! -name SHA256SUMS -print0 | xargs -0 shasum -a 256 > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: glib-mdbtools-ios-validation-candidate
+          path: candidate/
+          if-no-files-found: error

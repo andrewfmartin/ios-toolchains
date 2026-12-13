@@ -1,0 +1,110 @@
+name: Preserve and verify Access SDK for app integration
+on:
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: preserve-access-sdk-r1
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: macos-26
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+    steps:
+      - name: Retrieve exact tested archives
+        run: |
+          set -euo pipefail
+          gh api repos/andrewfmartin/ios-toolchains/actions/artifacts/16694470909/zip > access-sdk-ios-arm64.zip
+          echo '8ca401a475d0cc76123189bd164c186a291b41168a65c50f3f0513a44fee99ce  access-sdk-ios-arm64.zip' | shasum -a 256 -c -
+          curl --proto '=https' --proto-redir '=https' --fail --location --retry 2 https://github.com/andrewfmartin/ios-toolchains/releases/download/native-sdk-2026-12-13/data-engines-ios-arm64.zip -o data-engines.zip
+          echo '153a44b0d3c4c638a8f238ace51174211c41e8a0d652a36ad5cbaac837bc8963  data-engines.zip' | shasum -a 256 -c -
+          unzip -q access-sdk-ios-arm64.zip -d candidate
+          (cd candidate && shasum -a 256 -c SHA256SUMS)
+          echo '6e5ef4615fc72ed463699acbb0f64ab8bc94c567c88bb464790e71dfaea7cf93  candidate/provenance/glib-original.zip' | shasum -a 256 -c -
+          unzip -q candidate/provenance/glib-original.zip -d glib
+          unzip -q data-engines.zip -d data
+      - name: Cross-link with the existing app PCRE2 and system zlib
+        run: |
+          set -euo pipefail
+          cat > integration.c <<'EOF'
+          #include <mdbtools.h>
+          #include <gio/gio.h>
+          #include <gmodule.h>
+          #include <ffi.h>
+          #include <pcre2.h>
+          #include <zlib.h>
+          int main(int argc, char **argv) {
+            GError *error = NULL;
+            GRegex *rx = g_regex_new("水", 0, 0, &error);
+            if (!rx) return 1;
+            g_regex_unref(rx);
+            GInputStream *in = g_memory_input_stream_new_from_data("a", 1, NULL);
+            g_object_unref(in);
+            (void)g_module_supported();
+            ffi_cif cif;
+            if (ffi_prep_cif(&cif, FFI_DEFAULT_ABI, 0, &ffi_type_void, NULL) != FFI_OK) return 2;
+            if (!zlibVersion()) return 3;
+            PCRE2_UCHAR version[64];
+            if (pcre2_config(PCRE2_CONFIG_VERSION, version) < 0) return 4;
+            if (argc > 1) {
+              MdbHandle *db = mdb_open(argv[1], MDB_NOFLAGS);
+              if (!db) return 5;
+              int ok = mdb_read_catalog(db, MDB_TABLE) != NULL;
+              mdb_close(db);
+              if (!ok) return 6;
+            }
+            return 0;
+          }
+          EOF
+          for sdk in iphoneos iphonesimulator; do
+            target=arm64-apple-ios16.0
+            if [ "$sdk" = iphonesimulator ]; then target="$target-simulator"; fi
+            pcre="$(python3 - "$sdk" <<'PY'
+          import pathlib, plistlib, sys
+          matches = list(pathlib.Path("data").rglob("libpcre2-8.xcframework"))
+          assert len(matches) == 1, matches
+          root = matches[0]
+          items = plistlib.loads((root/"Info.plist").read_bytes())["AvailableLibraries"]
+          variant = "simulator" if sys.argv[1] == "iphonesimulator" else None
+          matches = [i for i in items if i["SupportedPlatform"] == "ios" and i.get("SupportedPlatformVariant") == variant and "arm64" in i["SupportedArchitectures"]]
+          assert len(matches) == 1, matches
+          item = matches[0]
+          print(root/item["LibraryIdentifier"]/item["LibraryPath"])
+          PY
+            )"
+            pcre_headers="$(dirname "$pcre")/Headers"
+            # Header directory is selected using the XCFramework metadata.
+            pcre_headers="$(python3 - "$pcre" <<'PY'
+          import pathlib, plistlib, sys
+          p = pathlib.Path(sys.argv[1])
+          root = next(x for x in p.parents if x.suffix == ".xcframework")
+          items = plistlib.loads((root/"Info.plist").read_bytes())["AvailableLibraries"]
+          item = next(i for i in items if root/i["LibraryIdentifier"]/i["LibraryPath"] == p)
+          print(root/item["LibraryIdentifier"]/item["HeadersPath"])
+          PY
+            )"
+            prefix="$PWD/glib/$sdk"
+            root="$(xcrun --sdk "$sdk" --show-sdk-path)"
+            xcrun --sdk "$sdk" clang -target "$target" -isysroot "$root" -DPCRE2_CODE_UNIT_WIDTH=8 -DPCRE2_STATIC -DFFI_STATIC_BUILD -DG_INTL_STATIC_COMPILATION \
+              -I"$pcre_headers" -I"$PWD/candidate/$sdk/include" -I"$prefix/include/glib-2.0" -I"$prefix/lib/glib-2.0/include" -I"$prefix/include" \
+              integration.c "$PWD/candidate/$sdk/lib/libmdb.a" "$prefix/lib/libgio-2.0.a" "$prefix/lib/libgobject-2.0.a" "$prefix/lib/libgmodule-2.0.a" "$prefix/lib/libglib-2.0.a" "$prefix/lib/libffi.a" "$prefix/lib/libintl.a" "$pcre" -lz -liconv -lresolv -lm -o "$sdk-check"
+            xcrun lipo "$sdk-check" -verify_arch arm64
+            xcrun vtool -show-build "$sdk-check"
+          done
+      - name: Preserve exact candidate as immutable-version prerelease
+        run: |
+          set -euo pipefail
+          tag=access-sdk-ios-r1
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite assets."
+            exit 1
+          fi
+          shasum -a 256 access-sdk-ios-arm64.zip > SHA256SUMS
+          gh release create "$tag" access-sdk-ios-arm64.zip SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Access SDK iOS r1 (integration candidate)" \
+            --notes "Exact artifact from run 49156755509. Host synthetic MDB/ACCDB tests and iOS device/simulator cross-links passed. This preservation run also cross-links with existing PCRE2 10.48 and system zlib, avoiding duplicates. Engineering candidate only: no device execution, full fallback-source provenance and redistribution compliance review still required. GLib source e33be08bda99f453e497064e9e021d6306bbeb7d; MDB Tools source b81b1c92715727c58adda2647ec1f2d61a2566c7. No private application source or user data."
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url,assets

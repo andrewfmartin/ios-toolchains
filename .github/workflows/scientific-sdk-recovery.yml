@@ -1,0 +1,118 @@
+name: Scientific SDK recovery
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: scientific-sdk-recovery
+  cancel-in-progress: false
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [gdal, hdf-netcdf, imaging, arrow-parquet, runtime-python]
+    name: SDK / ${{ matrix.group }}
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+      SDK_GROUP: ${{ matrix.group }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify Xcode and build tools
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild -version | grep -Fx 'Xcode 26.4.1'
+          command -v cmake
+          command -v ninja
+          bash -n scripts/build-science-batch.sh
+          python3 -m py_compile scripts/science-runtime-audit.py scripts/science-python-audit.py
+      - name: Build native SDKs and test fixtures
+        run: bash scripts/build-science-batch.sh "$SDK_GROUP"
+      - name: Preserve independently validated outputs
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -d dist-science ]; then exit 0; fi
+          mkdir -p releases-science
+          for component in dist-science/*; do
+            [ -f "$component/VALIDATION.txt" ] || continue
+            name="$(basename "$component")"
+            archive="$PWD/releases-science/$name-ios-arm64.zip"
+            ditto -c -k --keepParent "$component" "$archive"
+            unzip -tq "$archive"
+            (cd releases-science && shasum -a 256 "$(basename "$archive")" > "$name-SHA256SUMS")
+            tag="science-$name-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            gh release create "$tag" "$archive" "releases-science/$name-SHA256SUMS" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Scientific SDK candidate: $name" --notes "$(cat "$component/VALIDATION.txt")"
+            printf '\n- %s: https://github.com/%s/releases/tag/%s\n' "$name" "$GITHUB_REPOSITORY" "$tag" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - name: Upload candidate archives and audit reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: recovery-${{ matrix.group }}
+          path: |
+            science-report/
+            releases-science/
+          if-no-files-found: warn
+          retention-days: 30
+  retain:
+    name: Preserve five passing wheel artifacts and NumPy device candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Verify previous artifact digests and preserve exact bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir retained
+          cd retained
+          while read -r name id digest; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$name.zip"
+            printf '%s  %s\n' "$digest" "$name.zip" | sha256sum -c -
+            unzip -tq "$name.zip"
+          done <<'EOF'
+          Pillow 16694753743 a320f8959fc8affe23cd6993e02206ae2c98b9a4f32d72f3f6fbdb592d27cff3
+          matplotlib 16695825967 f0db8329352a0254cef8f843cde38647d5f25e2f4ab92dac0f24a454919ac45f
+          geopandas 16695274169 6602fe581d3373fe31812c7df20400716595bd8d2a6018e0023f4ab7d7d2f035
+          contourpy 16696265048 b423d0466ced53a89ffe79dfc998fa7a1e5abc7bcb6db8ef4fa68d7db64304f8
+          kiwisolver 16695597594 f7de25fd24cdc945371d6af256a86383a1b9bbc0a1578a7bb725619f88031241
+          numpy-partial 16694433601 bf303abce4422b654eba67d380ee55ed73a38a987defac7c930079f3bbcee3d2
+          EOF
+          sha256sum *.zip > SHA256SUMS
+          gh release create "science-wheel-candidates-49158979246-r1" *.zip SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Preserved scientific wheel candidates from run 49158979246" --notes "Exact previous artifact bytes. Five jobs passed wheel ABI and platform audit. NumPy is PARTIAL (device only); no runtime or dependency resolution verified. Not a private-app SDK."
+  numpy:
+    name: Recover NumPy simulator slice
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+      GH_TOKEN: ${{ github.token }}
+      IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install wheel builder
+        run: |
+          set -euo pipefail
+          python3 -m venv .build/wheel-tool
+          .build/wheel-tool/bin/python -m pip install cibuildwheel==4.3.5 packaging==25.0
+      - name: Attempt NumPy with verified cross-compile ABI
+        run: .build/wheel-tool/bin/python scripts/build-ios-wheel-candidate.py numpy
+      - name: Retain candidates and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: recovery-numpy
+          path: wheel-candidate/
+          retention-days: 30

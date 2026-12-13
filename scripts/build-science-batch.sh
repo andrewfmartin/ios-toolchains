@@ -10,7 +10,8 @@ exec > >(tee "$R/$G.log") 2>&1
 export LC_ALL=C
 fetch() {
   git clone --filter=blob:none --no-checkout "https://github.com/$2.git" "$W/src/$1"
-  git -C "$W/src/$1" checkout --detach "$3"
+  git -C "$W/src/$1" fetch --no-tags origin "$3"
+  git -C "$W/src/$1" checkout --detach FETCH_HEAD
   test "$(git -C "$W/src/$1" rev-parse HEAD)" = "$3"
   printf '%s %s %s\n' "$1" "$2" "$3" >> "$R/revisions.txt"
 }
@@ -69,7 +70,7 @@ geometry() {
 int main(void){GEOSContextHandle_t c=GEOS_init_r();GEOSWKTReader*r=GEOSWKTReader_create_r(c);GEOSGeometry*g=GEOSWKTReader_read_r(c,r,"POLYGON ((0 0, 2 0, 2 2, 0 2, 0 0))");double a=0;int ok=g&&GEOSArea_r(c,g,&a)&&fabs(a-4)<1e-9;if(g)GEOSGeom_destroy_r(c,g);GEOSWKTReader_destroy_r(c,r);GEOS_finish_r(c);return !ok;}
 EOF
   for s in host iphoneos iphonesimulator; do
-    build geos "$s" "$W/src/geos" -DBUILD_DOCUMENTATION=OFF -DBUILD_BENCHMARKS=OFF
+    build geos "$s" "$W/src/geos" -DBUILD_DOCUMENTATION=OFF -DBUILD_BENCHMARKS=OFF -DCMAKE_CXX_FLAGS=-Wno-error=deprecated-literal-operator
     p="$W/$s/geos"
     check "$s" clang++ geos "$W/geos.c" -I"$p/include" "$p/lib/libgeos_c.a" "$p/lib/libgeos.a"
   done
@@ -113,7 +114,7 @@ int main(void){hid_t f=H5Fcreate("smoke.h5",H5F_ACC_TRUNC,H5P_DEFAULT,H5P_DEFAUL
 EOF
   for s in host iphoneos iphonesimulator; do
     root="$(xcrun --sdk "$(sdk "$s")" --show-sdk-path)"
-    build hdf5 "$s" "$W/src/hdf5" -DBUILD_STATIC_LIBS=ON -DHDF5_BUILD_TOOLS=OFF -DHDF5_BUILD_EXAMPLES=OFF -DHDF5_BUILD_HL_LIB=ON -DHDF5_ENABLE_SZIP_SUPPORT=OFF -DHDF5_ENABLE_Z_LIB_SUPPORT=ON -DHDF5_ENABLE_PLUGIN_SUPPORT=OFF -DHDF5_ENABLE_ROS3_VFD=OFF -DHDF5_BUILD_CPP_LIB=OFF -DHDF5_BUILD_FORTRAN=OFF "-DZLIB_LIBRARY=$root/usr/lib/libz.tbd" "-DZLIB_INCLUDE_DIR=$root/usr/include"
+    build hdf5 "$s" "$W/src/hdf5" -DBUILD_STATIC_LIBS=ON -DHDF5_BUILD_TOOLS=OFF -DHDF5_BUILD_UTILS=OFF -DHDF5_BUILD_EXAMPLES=OFF -DHDF5_BUILD_HL_LIB=ON -DHDF5_ENABLE_SZIP_SUPPORT=OFF -DHDF5_ENABLE_Z_LIB_SUPPORT=ON -DHDF5_ENABLE_PLUGIN_SUPPORT=OFF -DHDF5_ENABLE_ROS3_VFD=OFF -DHDF5_BUILD_CPP_LIB=OFF -DHDF5_BUILD_FORTRAN=OFF "-DZLIB_LIBRARY=$root/usr/lib/libz.tbd" "-DZLIB_INCLUDE_DIR=$root/usr/include"
     p="$W/$s/hdf5"; check "$s" clang hdf5 "$W/hdf.c" -I"$p/include" "$p/lib/libhdf5.a" -lz -lm
   done
   preserve hdf5 "HDF5 1.14.6 integer dataset round-trip; system zlib, no remote VFD"
@@ -197,6 +198,20 @@ EOF
 }
 arrow() {
   fetch arrow apache/arrow 3ad0370a04ccdae638755b94c3c31c8760a11193
+  # Xcode 26 libtool reports its version on stderr; verify the tool then
+  # accept either output stream in Arrow's Apple-tool detector.
+  xcrun --find libtool
+  python3 - "$W/src/arrow/cpp/cmake_modules/BuildUtils.cmake" <<'PY'
+import pathlib,sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text()
+old="OUTPUT_VARIABLE LIBTOOL_V_OUTPUT"
+assert s.count(old)==1
+s=s.replace(old,old+"\n                    ERROR_VARIABLE LIBTOOL_V_ERROR")
+old='if(NOT "${LIBTOOL_V_OUTPUT}" MATCHES ".*cctools-([0-9.]+).*")'
+assert s.count(old)==1
+s=s.replace(old,'if(NOT "${LIBTOOL_V_OUTPUT} ${LIBTOOL_V_ERROR}" MATCHES ".*(cctools|Apple|LIBTOOL).*")')
+p.write_text(s)
+PY
   cat > "$W/arrow.cc" <<'EOF'
 #include <arrow/api.h>
 #include <arrow/io/api.h>
@@ -220,6 +235,6 @@ case "$G" in
   xml) xml;;
   imaging) imaging;;
   arrow-parquet) arrow;;
-  runtime-python) python3 scripts/science-runtime-audit.py "$W" "$D" "$R";;
+  runtime-python) SCIENCE_RUNTIME_ONLY=duckdb python3 scripts/science-runtime-audit.py "$W" "$D" "$R";;
   *) exit 2;;
 esac

@@ -11,7 +11,9 @@ out=root/"wheel-candidate"; out.mkdir()
 work=root/".build/wheel-src"; work.mkdir(parents=True)
 def get(url):
     with urllib.request.urlopen(url,timeout=90) as f: return f.read()
-data=json.loads(get(f"https://pypi.org/pypi/{pkg}/json"))
+pinned={"numpy":"2.5.5","pandas":"3.1.2","cftime":"1.6.6.1","lxml":"6.2.1","pyproj":"3.8.0"}
+version_path="/"+pinned[pkg] if pkg in pinned else ""
+data=json.loads(get(f"https://pypi.org/pypi/{pkg}{version_path}/json"))
 version=data["info"]["version"]
 requires=data["info"].get("requires_python")
 if requires and not SpecifierSet(requires).contains("3.15.3",prereleases=True):
@@ -63,6 +65,23 @@ if need:
     newsha="0b397be1701f9a82169a0105fb726ec094b42cf0c8e8e53a0a23eb459481278e"
     if text.count(oldurl)!=3 or text.count(oldsha)!=3: raise RuntimeError("Unexpected pinned cibuildwheel SDK manifest")
     resource.write_text(text.replace(oldurl,newurl).replace(oldsha,newsha))
+    if pkg=="numpy":
+        # NumPy documents the cross-file longdouble_format property.
+        # Apple ARM64 iOS uses binary64 long double. Verify with the actual
+        # target compiler before providing the property to Meson.
+        for sdk,target in [("iphoneos","arm64-apple-ios16.0"),("iphonesimulator","arm64-apple-ios16.0-simulator")]:
+            check=work/(sdk+"-ld.c")
+            check.write_text('#include <float.h>\n_Static_assert(sizeof(long double)==8 && LDBL_MANT_DIG==53 && LDBL_MAX_EXP==1024,"unsupported long double ABI");\n')
+            subprocess.run(["xcrun","--sdk",sdk,"clang","-target",target,"-c",str(check),"-o",str(check.with_suffix(".o"))],check=True)
+        m=roots[0]/"numpy/_core/meson.build"
+        source=m.read_text()
+        old="longdouble_format = meson.get_external_property('longdouble_format', 'UNKNOWN')"
+        assert source.count(old)==1
+        source=source.replace(old,old+"\nif meson.is_cross_build() and host_machine.system() == 'darwin' and host_machine.cpu_family() == 'aarch64'\n  longdouble_format = 'IEEE_DOUBLE_LE'\nendif")
+        # Cross file can identify iOS as 'ios' instead of 'darwin'.
+        source=source.replace("host_machine.system() == 'darwin'","host_machine.system() in ['darwin', 'ios']")
+        m.write_text(source)
+        lock["local_patch"]="Verified ARM64 iOS long double ABI; avoid running target test executable"
     config=work/"cibuildwheel.toml"
     config.write_text('''[tool.cibuildwheel]
 build-frontend = "build"
@@ -80,6 +99,7 @@ environment = { IPHONEOS_DEPLOYMENT_TARGET = "16.0", PKG_CONFIG_PATH = "", PKG_C
         env["CIBW_BUILD"]="cp315-ios_"+target
         env["CIBW_ARCHS_IOS"]=target
         env["CIBW_TEST_SKIP"]="*"
+        if pkg=="numpy": env["CIBW_CONFIG_SETTINGS_IOS"]="setup-args=-Dblas=accelerate setup-args=-Dlapack=accelerate setup-args=-Duse-ilp64=false setup-args=-Dallow-noblas=false"
         log=out/(target+"-build.log")
         with log.open("w") as f:
             result=subprocess.run([sys.executable,"-m","cibuildwheel","--platform","ios","--config-file",str(config),"--output-dir",str(out),str(roots[0])],env=env,stdout=f,stderr=subprocess.STDOUT)

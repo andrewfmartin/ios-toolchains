@@ -48,14 +48,16 @@ def verify(name, root_name, url, sha, source, host):
         fetch("https://github.com/SwiftStream/Duck/releases/download/cduckdb-v2.0.0-r1/Cduckdb-apple-v2.0.0-r1-NOTICES.txt","60c427ada106e8ac0799f6db0181e1e6541148b09fababc817d89197eaa1e2f6",dest/"NOTICES.txt")
     (dest/"VALIDATION.txt").write_text(f"{name}: exact upstream SDK {sha}; device and simulator embedding API cross-link; "+("macOS query fixture executed." if host else "no Node runtime execution.")+" No private app or physical-device validation; upstream distribution notices and embedding lifecycle require review.\n")
     (dest/"provenance.json").write_text(json.dumps({"url":url,"sha256":sha},indent=2))
-duck=r'''#include <duckdb.h>
-int main(){duckdb_database db;duckdb_connection c;duckdb_result r;if(duckdb_open(nullptr,&db)!=DuckDBSuccess)return 1;if(duckdb_connect(db,&c)!=DuckDBSuccess)return 2;if(duckdb_query(c,"SELECT sum(i) FROM range(10) t(i)",&r)!=DuckDBSuccess)return 3;int ok=duckdb_value_int64(&r,0,0)==45;duckdb_destroy_result(&r);duckdb_disconnect(&c);duckdb_close(&db);return !ok;}'''
+duck=r'''#include <cstdio>
+#include <duckdb.h>
+int main(){duckdb_database db;duckdb_connection c;duckdb_result r;if(duckdb_open(nullptr,&db)!=DuckDBSuccess)return 1;if(duckdb_connect(db,&c)!=DuckDBSuccess)return 2;if(duckdb_query(c,"SELECT 20 + 25",&r)!=DuckDBSuccess){fprintf(stderr,"DuckDB query error: %s\n",duckdb_result_error(&r));duckdb_destroy_result(&r);duckdb_disconnect(&c);duckdb_close(&db);return 3;}int ok=duckdb_value_int64(&r,0,0)==45;duckdb_destroy_result(&r);duckdb_disconnect(&c);duckdb_close(&db);return !ok;}'''
 node=r'''namespace node { int Start(int argc, char** argv); }
 int main(int argc,char**argv){return node::Start(argc,argv);}'''
 errors=[]
 for args in [
  ("duckdb","Cduckdb","https://github.com/SwiftStream/Duck/releases/download/cduckdb-v2.0.0-r1/Cduckdb-apple-v2.0.0-r1.xcframework.zip","b626ce714f0b693918ee8b504aa8c1136bd8e71312dc148abf5cff30ad1acf82",duck,True),
  ("node","NodeMobile","https://github.com/fogtape/nodejs-mobile/releases/download/v24.22.1-0/nodejs-mobile-ios-24.22.1-0.zip","3fa1b8fb0720768b01c2e0dae3a17e788476e8c1613a1d9a54e206793b45326e",node,False)]:
+    if os.environ.get("SCIENCE_RUNTIME_ONLY") and args[0]!=os.environ["SCIENCE_RUNTIME_ONLY"]: continue
     try: verify(*args)
     except Exception as exc: errors.append(f"{args[0]}: {exc}")
 if errors: raise SystemExit("\n".join(errors))

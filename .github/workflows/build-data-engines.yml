@@ -1,0 +1,25 @@
+name: Build native data engines
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: native-data-engines
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash -n scripts/build-data-engines.sh && bash scripts/build-data-engines.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: data-engines-ios-arm64
+          path: dist-data/
+          if-no-files-found: error
+          retention-days: 14

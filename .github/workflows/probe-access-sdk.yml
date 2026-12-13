@@ -28,5 +28,5 @@ jobs:
             target=arm64-apple-ios16.0
             if [ "$sdk" = iphonesimulator ]; then target="$target-simulator"; fi
             xcrun --sdk "$sdk" clang -target "$target" -isysroot "$(xcrun --sdk "$sdk" --show-sdk-path)" /tmp/probe.c -liconv -o "/tmp/probe-$sdk"
-            xcrun lipo -verify_arch arm64 "/tmp/probe-$sdk"
+            xcrun lipo "/tmp/probe-$sdk" -verify_arch arm64
           done

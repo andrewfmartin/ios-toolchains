@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Target SDK settings for isolated iOS builds. No host NumPy import substitutes."""
-import os,pathlib,shlex,subprocess,sys
+"""Target SDK settings with separate macOS build-only packages where required."""
+import os,pathlib,shlex,subprocess,sys,tomllib,json
 def settings(pkg,target,src,env):
     sdk=target.removeprefix("arm64_")
     d=pathlib.Path(".build/deps").resolve()
@@ -61,5 +61,34 @@ def settings(pkg,target,src,env):
             f.write_text("#!/bin/sh\ncase \"$1\" in\n --version) echo 3.11.4;;\n --cflags) echo '-I"+str(g/"include")+"';;\n --libs|--dep-libs) echo '"+flags+"';;\n --prefix) echo '"+str(g)+"';;\n *) exit 2;;\nesac\n")
             f.chmod(0o755)
             vals.update(GDAL_CONFIG=str(f),GDAL_VERSION="3.11.4",LDFLAGS=flags)
+    if pkg in ("h5py","netCDF4","GDAL","pyogrio","cftime"):
+        # These setup scripts import NumPy during builds.  Do not try to import
+        # iOS extension binaries into the host interpreter. Install the declared
+        # build requirements with genuine macOS Python, keep them out of the
+        # target wheel, and point NumPy.get_include at the audited iOS headers.
+        host=d/"host-build-only"
+        if not host.exists():
+            host.mkdir()
+            req=tomllib.loads((src/"pyproject.toml").read_text())["build-system"]["requires"]
+            subprocess.run([sys.executable,"-m","pip","install","--target",str(host),*req,"numpy==2.5.5","build","wheel"],check=True)
+            init=host/"numpy/__init__.py"
+            if not init.exists(): raise RuntimeError("Missing macOS build NumPy")
+            with init.open("a") as f:
+                f.write("\n# Build-only override: use target headers, not macOS headers.\nimport os as _bli_os\n_bli_host_include=get_include\ndef get_include():\n    return _bli_os.environ.get('BLI_NUMPY_INCLUDE') or _bli_host_include()\n")
+            with (d/"host-build-deps.json").open("w") as f:
+                subprocess.run([sys.executable,"-m","pip","list","--path",str(host),"--format=json"],stdout=f,check=True)
+        for key in ("PIP_FIND_LINKS","PIP_CONSTRAINT","PIP_BUILD_CONSTRAINT"): vals.pop(key,None)
+        vals["PYTHONPATH"]=str(host)
+        env["CIBW_BUILD_FRONTEND"]="build; args: --no-isolation"
+        env["CIBW_BEFORE_BUILD_IOS"]="python -c "+shlex.quote("import numpy,os; assert numpy.get_include()==os.environ['BLI_NUMPY_INCLUDE']; print('Verified host NumPy with target headers:', numpy.get_include())")
+        if pkg=="h5py": vals["HDF5_MPI"]="OFF"
+        if pkg in ("GDAL","pyogrio"):
+            # Provide config by name as well as GDAL_CONFIG (some backends
+            # hardcode gdal-config). cibuildwheel only admits nominated tools.
+            wrapper=d/("tools-"+sdk);wrapper.mkdir(exist_ok=True)
+            import shutil
+            shutil.copy2(vals["GDAL_CONFIG"],wrapper/"gdal-config")
+            env["PATH"]=str(wrapper)+os.pathsep+env["PATH"]
+            env["CIBW_XBUILD_TOOLS_IOS"]="cmake ninja pkg-config gdal-config"
     env["CIBW_ENVIRONMENT_IOS"]=" ".join(k+"="+shlex.quote(v) for k,v in vals.items())
     return vals

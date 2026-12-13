@@ -79,8 +79,13 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16695198918/zip" > numpy.zip
           echo "67fdf1879660e35630e84c9961b2c7f105667ca5140b1e048ede85f0f31e448a  numpy.zip" | sha256sum -c -
           unzip -tq numpy.zip
+          unzip -q numpy.zip -d numpy-extracted
+          find numpy-extracted -name '*.whl' -type f -exec sha256sum {} \; > wheel-SHA256SUMS
+          grep -q '^76a59768f13bbf0a9e1f10d3df45ec51420156b3c489664acacee6acf713237a ' wheel-SHA256SUMS
+          grep -q '^d9e6ba615efd822550e1ba28b22bf18220630725cc25633a29d772725685416e ' wheel-SHA256SUMS
+          test "$(find numpy-extracted -name '*.whl' -type f | wc -l)" -eq 2
           sha256sum numpy.zip > SHA256SUMS
-          gh release create science-numpy-49161169659-r1 numpy.zip SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "NumPy 2.5.5 CPython 3.15 ARM64 iOS candidates" --notes "Both slices passed wheel binary audit in run 49161169659. No iOS execution verified."
+          gh release create science-numpy-49161169659-r1 numpy.zip SHA256SUMS wheel-SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "NumPy 2.5.5 CPython 3.15 ARM64 iOS candidates" --notes "Both slices passed wheel binary audit in run 49161169659. No iOS execution verified."
   wheels:
     needs: retain-numpy
     permissions:
@@ -104,7 +109,8 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/stage-science-deps.py "$PACKAGE"
-          python3 -m venv .build/wheel-tool
+          if ! command -v python3.15 >/dev/null; then brew install python@3.15; fi
+          python3.15 -m venv .build/wheel-tool
           .build/wheel-tool/bin/python -m pip install cibuildwheel==4.3.5 packaging==25.0
       - name: Build dependent package against target SDKs
         run: .build/wheel-tool/bin/python scripts/build-ios-wheel-candidate.py "$PACKAGE"

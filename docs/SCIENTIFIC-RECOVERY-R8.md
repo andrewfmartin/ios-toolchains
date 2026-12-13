@@ -1,0 +1,3 @@
+# Round 8: distinguish host from target CPython patch version
+
+Run 49180387630 failed before compilation because the host Python 3.15.2 was incorrectly required to report 3.15.3. Logs confirm cibuildwheel downloaded the pinned Python 3.15.3 iOS XCFramework for both slices. Keep the CPython 3.15 host requirement and assert the iOS cross environment, then check PY_MAJOR_VERSION, PY_MINOR_VERSION, PY_MICRO_VERSION and PY_VERSION in each actual target SDK's patchlevel.h. Retain the checksum-pinned upstream archive, ARM64 and Mach-O platform checks, explicit real C/C++ link probes and generated cross-file linker options. Only Pandas and Shapely are rebuilt. No private build. CI and device testing remain outstanding.

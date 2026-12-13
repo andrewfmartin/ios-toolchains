@@ -5,7 +5,11 @@ def output(*args): return subprocess.check_output(args,text=True)
 def run(*args): subprocess.run(args,check=True)
 sdk=os.environ["BLI_PYTHON_TARGET"]
 assert sdk in ("iphoneos","iphonesimulator")
-assert sys.platform=="ios" and sys.version_info[:3]==(3,15,3), (sys.platform,sys.version)
+# The cross venv reports the macOS interpreter's patch version even
+# though its sysconfig/platform are redirected to the iOS SDK.
+if sys.platform!="ios" or sys.version_info[:2]!=(3,15):
+    raise RuntimeError("Expected CPython 3.15 iOS cross environment: "+repr((sys.platform,sys.version)))
+print("Host interpreter executing cross build:",sys.version)
 target="arm64-apple-ios16.0"+("-simulator" if sdk=="iphonesimulator" else "")
 slice_name="ios-arm64" if sdk=="iphoneos" else "ios-arm64_x86_64-simulator"
 # Cibuildwheel's SDK manifest is checksum-pinned to the 3.15.3 upstream
@@ -16,6 +20,14 @@ framework=slice_dir/"Python.framework/Python"
 header=slice_dir/"include/python3.15"
 if not framework.is_file() or not (header/"Python.h").is_file():
     raise RuntimeError("Expected pinned framework or Python.h not found: "+str(slice_dir))
+# Check the target's actual version macros, not the host runtime.
+patchlevel=(header/"patchlevel.h").read_text()
+for name,value in (("PY_MAJOR_VERSION","3"),("PY_MINOR_VERSION","15"),("PY_MICRO_VERSION","3")):
+    if not re.search(r"(?m)^\s*#\s*define\s+"+name+r"\s+"+value+r"\b",patchlevel):
+        raise RuntimeError("Wrong target Python version macro: "+name)
+if not re.search(r'(?m)^\s*#\s*define\s+PY_VERSION\s+"3\.15\.3"',patchlevel):
+    raise RuntimeError("Expected release Python 3.15.3 target headers")
+print("Verified target CPython 3.15.3 headers:",header)
 run("xcrun","lipo",str(framework),"-verify_arch","arm64")
 build=output("xcrun","vtool","-arch","arm64","-show-build",str(framework))
 expected="IOS" if sdk=="iphoneos" else "IOSSIMULATOR"

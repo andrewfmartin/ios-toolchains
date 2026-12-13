@@ -86,31 +86,34 @@ def settings(pkg,target,src,env):
         for key in ("PIP_FIND_LINKS","PIP_CONSTRAINT","PIP_BUILD_CONSTRAINT"): vals.pop(key,None)
         vals["PYTHONPATH"]=str(host)
         if pkg in ("pandas","shapely"):
-            # pip --target puts entry points in host/bin; cibuildwheel
-            # intentionally removes host PATH entries. Use an explicit host
-            # launcher rather than relying on a target environment entry point.
-            meson_main=host/"mesonbuild/mesonmain.py"
-            if not meson_main.is_file(): raise RuntimeError("Missing host Meson module")
-            launcher=d/("meson-"+sdk)
-            launcher.write_text("#!/bin/sh\nexec "+shlex.quote(sys.executable)+" -c "+shlex.quote("import sys; sys.path.insert(0,"+repr(str(host))+"); from mesonbuild.mesonmain import main; sys.exit(main())")+" \"$@\"\n")
-            launcher.chmod(0o755)
-            subprocess.run([str(launcher),"--version"],check=True)
-            vals["MESON"]=str(launcher)
-            # meson-python selects its executable using MESON, not a
-            # PEP 517 config-settings key named meson (rejected by 0.22.1).
-            env.pop("CIBW_CONFIG_SETTINGS_IOS",None)
-            # Add a named tool for backends that invoke meson directly.
+            # All generators must execute on macOS, while clang targets iOS.
+            # A real executable launcher also lets Ninja re-invoke Meson
+            # for internal commands; a python -c launcher loses argv[0].
             toolbin=d/("meson-tools-"+sdk); toolbin.mkdir(exist_ok=True)
-            named=toolbin/"meson"
-            if not named.exists(): named.symlink_to(launcher)
+            tools={
+                "meson":("mesonbuild.mesonmain","main"),
+                "cython":("Cython.Compiler.Main","setuptools_main"),
+                "cythonize":("Cython.Build.Cythonize","main"),
+            }
+            for name,(module,entry) in tools.items():
+                launcher=toolbin/name
+                launcher.write_text("#!"+sys.executable+"\nimport sys\nsys.path.insert(0,"+repr(str(host))+")\nfrom "+module+" import "+entry+"\nraise SystemExit("+entry+"())\n")
+                launcher.chmod(0o755)
+            alias=toolbin/"cython3"
+            if not alias.exists(): alias.symlink_to(toolbin/"cython")
+            subprocess.run([str(toolbin/"meson"),"--version"],check=True)
+            subprocess.run([str(toolbin/"cython"),"-V"],check=True)
+            vals["MESON"]=str(toolbin/"meson")
+            vals["CYTHON"]=str(toolbin/"cython")
+            env.pop("CIBW_CONFIG_SETTINGS_IOS",None)
             env["PATH"]=str(toolbin)+os.pathsep+env["PATH"]
-            env["CIBW_XBUILD_TOOLS_IOS"]="cmake ninja pkg-config meson"
+            env["CIBW_XBUILD_TOOLS_IOS"]="cmake ninja pkg-config meson cython cython3 cythonize"
         env["CIBW_BUILD_FRONTEND"]="build; args: --no-isolation"
         env["CIBW_BEFORE_BUILD_IOS"]="python -c "+shlex.quote("import numpy,os; assert numpy.get_include()==os.environ['BLI_NUMPY_INCLUDE']; print('Verified host NumPy with target headers:', numpy.get_include())")
         if pkg in ("pandas","shapely"):
             # Verify the exact executable from inside the cross environment
             # before invoking the PEP 517 backend.
-            env["CIBW_BEFORE_BUILD_IOS"]+=" && python -c "+shlex.quote("import os,subprocess; subprocess.run([os.environ['MESON'],'--version'],check=True)")
+            env["CIBW_BEFORE_BUILD_IOS"]+=" && python -c "+shlex.quote("import os,subprocess,shutil,tempfile,pathlib; subprocess.run([os.environ['MESON'],'--version'],check=True); subprocess.run(['cython','-V'],check=True); subprocess.run(['ninja','--version'],check=True); assert shutil.which('cythonize'); tmp=tempfile.TemporaryDirectory(); p=pathlib.Path(tmp.name)/'probe.pyx'; p.write_text('def answer(): return 42\\n'); subprocess.run(['cython','-3',str(p)],check=True); assert p.with_suffix('.c').stat().st_size>0; print('Host code generators verified inside iOS cross environment')")
         if pkg=="h5py":
             vals.update(HDF5_MPI="OFF",H5PY_ROS3="0",H5PY_DIRECT_VFD="0")
             patch("setup_build.py", "if os.name != 'nt':\n            settings['runtime_library_dirs']", "if os.name != 'nt' and sys.platform != 'ios':\n            settings['runtime_library_dirs']")

@@ -5,13 +5,14 @@ from packaging.tags import ios_platforms
 from packaging.utils import parse_wheel_filename
 from packaging.specifiers import SpecifierSet
 from packaging.version import Version
+from science_wheel_deps import settings
 pkg=sys.argv[1]
 root=pathlib.Path.cwd()
 out=root/"wheel-candidate"; out.mkdir()
 work=root/".build/wheel-src"; work.mkdir(parents=True)
 def get(url):
     with urllib.request.urlopen(url,timeout=90) as f: return f.read()
-pinned={"numpy":"2.5.5","pandas":"3.1.2","cftime":"1.6.6.1","lxml":"6.2.1","pyproj":"3.8.0"}
+pinned={"numpy":"2.5.5","pandas":"3.1.2","cftime":"1.6.6.1","lxml":"6.2.1","pyproj":"3.8.0","shapely":"2.2.0","GDAL":"3.11.4","h5py":"3.16.0","netCDF4":"1.7.5.1.post1","pyogrio":"0.13.0"}
 version_path="/"+pinned[pkg] if pkg in pinned else ""
 data=json.loads(get(f"https://pypi.org/pypi/{pkg}{version_path}/json"))
 version=data["info"]["version"]
@@ -100,9 +101,16 @@ environment = { IPHONEOS_DEPLOYMENT_TARGET = "16.0", PKG_CONFIG_PATH = "", PKG_C
         env["CIBW_ARCHS_IOS"]=target
         env["CIBW_TEST_SKIP"]="*"
         if pkg=="numpy": env["CIBW_CONFIG_SETTINGS_IOS"]="setup-args=-Dblas=accelerate setup-args=-Dlapack=accelerate setup-args=-Duse-ilp64=false setup-args=-Dallow-noblas=false"
+        build_src=roots[0]
+        if (root/".build/deps/numpy").exists():
+            # Isolate source patches between device and simulator.
+            build_src=work/target
+            shutil.copytree(roots[0],build_src)
+            target_settings=settings(pkg,target,build_src,env)
+            lock.setdefault("target_sdk_settings",{})[target]=target_settings
         log=out/(target+"-build.log")
         with log.open("w") as f:
-            result=subprocess.run([sys.executable,"-m","cibuildwheel","--platform","ios","--config-file",str(config),"--output-dir",str(out),str(roots[0])],env=env,stdout=f,stderr=subprocess.STDOUT)
+            result=subprocess.run([sys.executable,"-m","cibuildwheel","--platform","ios","--config-file",str(config),"--output-dir",str(out),str(build_src)],env=env,stdout=f,stderr=subprocess.STDOUT)
         print(log.read_text()[-16000:])
         if result.returncode: failures.append(target)
     lock["source_build_failures"]=failures

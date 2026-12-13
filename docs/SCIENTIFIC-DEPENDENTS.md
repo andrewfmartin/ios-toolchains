@@ -1,0 +1,6 @@
+# Scientific SDK recovery stage 2
+
+Run 49161169659 passed five of seven jobs: NumPy 2.5.5 both slices, GEOS/PROJ/GDAL, HDF5/NetCDF, DuckDB, and retention. Arrow failed in Thrift SSL compilation; JPEG source checkout failed. The new workflow uses the exact release tar digest, splits JPEG/PNG/FreeType, disables Thrift SSL transport for offline Parquet, and preserves the successful NumPy artifact with its outer and per-wheel hashes. No old successful native group rebuilt.
+
+Nine dependent Python candidates are attempted using checksum-pinned native releases and separately extracted target NumPy headers/wheelhouses. Pandas and Shapely replace target NumPy import probes with target include paths. PyProj has PROJ version and offline CRS data; lxml receives target config wrappers. Other build backends may still need host/target Python build isolation, dependency-specific patches and linker fixes; no success claimed before execution. GDAL binding pinned to native version 3.11.4. SciPy requires a separate Fortran-free or Flang investigation; PyArrow requires compatible Arrow version and build system. No application build or device execution. Wheel candidates expire in 30 days until preserved.
+

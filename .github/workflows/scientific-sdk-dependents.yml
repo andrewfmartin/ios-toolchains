@@ -1,0 +1,117 @@
+name: Scientific SDK and Python dependency recovery
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: scientific-sdk-dependents
+  cancel-in-progress: false
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [jpeg, png, freetype, arrow-parquet]
+    name: SDK / ${{ matrix.group }}
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+      SDK_GROUP: ${{ matrix.group }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify Xcode and build tools
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild -version | grep -Fx 'Xcode 26.4.1'
+          command -v cmake
+          command -v ninja
+          bash -n scripts/build-science-batch.sh
+          python3 -m py_compile scripts/science-runtime-audit.py scripts/science-python-audit.py
+      - name: Build native SDKs and test fixtures
+        run: bash scripts/build-science-batch.sh "$SDK_GROUP"
+      - name: Preserve independently validated outputs
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -d dist-science ]; then exit 0; fi
+          mkdir -p releases-science
+          for component in dist-science/*; do
+            [ -f "$component/VALIDATION.txt" ] && [ -f "$component/SHA256SUMS" ] || continue
+            (cd "$component" && shasum -a 256 -c SHA256SUMS)
+            name="$(basename "$component")"
+            archive="$PWD/releases-science/$name-ios-arm64.zip"
+            ditto -c -k --keepParent "$component" "$archive"
+            unzip -tq "$archive"
+            (cd releases-science && shasum -a 256 "$(basename "$archive")" > "$name-SHA256SUMS")
+            tag="science-$name-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            gh release create "$tag" "$archive" "releases-science/$name-SHA256SUMS" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Scientific SDK candidate: $name" --notes "$(cat "$component/VALIDATION.txt")"
+            printf '\n- %s: https://github.com/%s/releases/tag/%s\n' "$name" "$GITHUB_REPOSITORY" "$tag" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - name: Upload candidate archives and audit reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: next-${{ matrix.group }}
+          path: |
+            science-report/
+            releases-science/
+          if-no-files-found: warn
+          retention-days: 30
+  retain-numpy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Preserve exact complete NumPy artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16695198918/zip" > numpy.zip
+          echo "67fdf1879660e35630e84c9961b2c7f105667ca5140b1e048ede85f0f31e448a  numpy.zip" | sha256sum -c -
+          unzip -tq numpy.zip
+          sha256sum numpy.zip > SHA256SUMS
+          gh release create science-numpy-49161169659-r1 numpy.zip SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "NumPy 2.5.5 CPython 3.15 ARM64 iOS candidates" --notes "Both slices passed wheel binary audit in run 49161169659. No iOS execution verified."
+  wheels:
+    needs: retain-numpy
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        package: [pandas, shapely, pyproj, lxml, h5py, netCDF4, GDAL, pyogrio, cftime]
+    name: CPython 3.15 dependencies / ${{ matrix.package }}
+    runs-on: macos-26
+    timeout-minutes: 50
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+      PACKAGE: ${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Stage checksum-pinned target SDKs and NumPy
+        run: |
+          set -euo pipefail
+          python3 scripts/stage-science-deps.py "$PACKAGE"
+          python3 -m venv .build/wheel-tool
+          .build/wheel-tool/bin/python -m pip install cibuildwheel==4.3.5 packaging==25.0
+      - name: Build dependent package against target SDKs
+        run: .build/wheel-tool/bin/python scripts/build-ios-wheel-candidate.py "$PACKAGE"
+      - name: Preserve wheel candidates and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: next-wheel-${{ matrix.package }}
+          path: wheel-candidate/
+          retention-days: 30

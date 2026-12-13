@@ -158,8 +158,12 @@ EOF
   done
   preserve libxslt "libxslt 1.1.43 local stylesheet transformation; matching libxml2 required"
 }
-imaging() {
-  fetch jpeg libjpeg-turbo/libjpeg-turbo 7723f50f3f66b9da74376e6d8badb6164212c
+jpeg() {
+  mkdir -p "$W/src/jpeg"
+  curl -fL --retry 3 https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.1.1/libjpeg-turbo-3.1.1.tar.gz -o "$W/jpeg.tar.gz"
+  printf '%s  %s\n' aadc97ea91f6ef078b0ae3a62bba69e008d9a7db19b34e4ac973b19b71b4217c "$W/jpeg.tar.gz" | shasum -a 256 -c -
+  tar -xzf "$W/jpeg.tar.gz" --strip-components=1 -C "$W/src/jpeg"
+  printf '%s\n' 'jpeg 3.1.1 SHA256 aadc97ea91f6ef078b0ae3a62bba69e008d9a7db19b34e4ac973b19b71b4217c' >> "$R/revisions.txt"
   cat > "$W/jpeg.c" <<'EOF'
 #include <stddef.h>
 #include <stdio.h>
@@ -172,6 +176,8 @@ EOF
     p="$W/$s/jpeg"; check "$s" clang jpeg "$W/jpeg.c" -I"$p/include" "$p/lib/libjpeg.a"
   done
   preserve jpeg "libjpeg-turbo 3.1.1 scalar JPEG encode fixture"
+}
+png() {
   fetch png pnggroup/libpng 2b978915d82377df13fcbb1fb56660195ded868a
   cat > "$W/png.c" <<'EOF'
 #include <png.h>
@@ -184,6 +190,8 @@ EOF
     p="$W/$s/png"; check "$s" clang png "$W/png.c" -I"$p/include" "$p/lib/libpng16.a" -lz -lm
   done
   preserve png "libpng 1.6.50 pixel round-trip; system zlib"
+}
+freetype() {
   fetch freetype freetype/freetype 42608f77f20749dd6ddc9e0536788eaad70ea4b5
   cat > "$W/ft.c" <<'EOF'
 #include <ft2build.h>
@@ -212,6 +220,14 @@ assert s.count(old)==1
 s=s.replace(old,'if(NOT "${LIBTOOL_V_OUTPUT} ${LIBTOOL_V_ERROR}" MATCHES ".*(cctools|Apple|LIBTOOL).*")')
 p.write_text(s)
 PY
+  # Parquet uses Thrift's binary protocol locally, not its SSL transport.
+  python3 - "$W/src/arrow/cpp/cmake_modules/ThirdpartyToolchain.cmake" <<'PY'
+import pathlib,sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text()
+old='set(THRIFT_CMAKE_ARGS\n'
+assert s.count(old)==1
+p.write_text(s.replace(old,old+'      -DWITH_OPENSSL=OFF\n'))
+PY
   cat > "$W/arrow.cc" <<'EOF'
 #include <arrow/api.h>
 #include <arrow/io/api.h>
@@ -220,7 +236,7 @@ PY
 int main(){arrow::Int64Builder b;if(!b.Append(42).ok())return 1;auto a=b.Finish();if(!a.ok())return 2;auto t=arrow::Table::Make(arrow::schema({arrow::field("v",arrow::int64())}),{*a});auto sink=arrow::io::FileOutputStream::Open("smoke.parquet");if(!sink.ok())return 3;auto props=parquet::WriterProperties::Builder().compression(parquet::Compression::UNCOMPRESSED)->build();if(!parquet::arrow::WriteTable(*t,arrow::default_memory_pool(),*sink,1,props).ok()||!(*sink)->Close().ok())return 4;auto in=arrow::io::ReadableFile::Open("smoke.parquet");if(!in.ok())return 5;std::unique_ptr<parquet::arrow::FileReader> r;if(!parquet::arrow::OpenFile(*in,arrow::default_memory_pool(),&r).ok())return 6;std::shared_ptr<arrow::Table>out;if(!r->ReadTable(&out).ok())return 7;return !t->Equals(*out);}
 EOF
   for s in host iphoneos iphonesimulator; do
-    build arrow "$s" "$W/src/arrow/cpp" -DARROW_BUILD_STATIC=ON -DARROW_BUILD_SHARED=OFF -DARROW_PARQUET=ON -DARROW_IPC=ON -DARROW_COMPUTE=OFF -DARROW_FILESYSTEM=ON -DARROW_DATASET=OFF -DARROW_BUILD_TESTS=OFF -DARROW_BUILD_UTILITIES=OFF -DARROW_BUILD_BENCHMARKS=OFF -DARROW_JEMALLOC=OFF -DARROW_MIMALLOC=OFF -DARROW_WITH_ZLIB=OFF -DARROW_WITH_ZSTD=OFF -DARROW_WITH_LZ4=OFF -DARROW_WITH_SNAPPY=OFF -DARROW_WITH_BROTLI=OFF -DARROW_WITH_BZ2=OFF -DARROW_DEPENDENCY_SOURCE=BUNDLED -DARROW_DEPENDENCY_USE_SHARED=OFF -DARROW_SIMD_LEVEL=NONE -DARROW_RUNTIME_SIMD_LEVEL=NONE -DARROW_WITH_BACKTRACE=OFF
+    build arrow "$s" "$W/src/arrow/cpp" -DARROW_BUILD_STATIC=ON -DARROW_BUILD_SHARED=OFF -DARROW_PARQUET=ON -DARROW_IPC=ON -DARROW_COMPUTE=OFF -DARROW_FILESYSTEM=ON -DARROW_DATASET=OFF -DARROW_BUILD_TESTS=OFF -DARROW_BUILD_UTILITIES=OFF -DARROW_BUILD_BENCHMARKS=OFF -DARROW_JEMALLOC=OFF -DARROW_MIMALLOC=OFF -DARROW_WITH_ZLIB=OFF -DARROW_WITH_ZSTD=OFF -DARROW_WITH_LZ4=OFF -DARROW_WITH_SNAPPY=OFF -DARROW_WITH_BROTLI=OFF -DARROW_WITH_BZ2=OFF -DARROW_DEPENDENCY_SOURCE=BUNDLED -DARROW_DEPENDENCY_USE_SHARED=OFF -DARROW_SIMD_LEVEL=NONE -DARROW_RUNTIME_SIMD_LEVEL=NONE -DARROW_WITH_BACKTRACE=OFF -DARROW_WITH_OPENSSL=OFF
     p="$W/$s/arrow"; libs=("$p/lib/libparquet.a" "$p/lib/libarrow.a")
     if [ -f "$p/lib/libarrow_bundled_dependencies.a" ]; then libs+=("$p/lib/libarrow_bundled_dependencies.a"); fi
     check "$s" clang++ arrow "$W/arrow.cc" -std=c++17 -I"$p/include" "${libs[@]}" -lm
@@ -233,7 +249,10 @@ case "$G" in
   gdal) gdal;;
   hdf-netcdf) hdf;;
   xml) xml;;
-  imaging) imaging;;
+  imaging) jpeg; png; freetype;;
+  jpeg) jpeg;;
+  png) png;;
+  freetype) freetype;;
   arrow-parquet) arrow;;
   runtime-python) SCIENCE_RUNTIME_ONLY=duckdb python3 scripts/science-runtime-audit.py "$W" "$D" "$R";;
   *) exit 2;;

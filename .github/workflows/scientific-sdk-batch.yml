@@ -1,0 +1,76 @@
+name: Scientific SDK one-shot batch
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: scientific-sdk-batch
+  cancel-in-progress: false
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [gdal, hdf-netcdf, xml, imaging, arrow-parquet, runtime, python]
+    name: SDK / ${{ matrix.group }}
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+      SDK_GROUP: ${{ matrix.group }}
+      GH_${{ github.token }}: TOKEN
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify Xcode and build tools
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild -version | grep -Fx 'Xcode 26.4.1'
+          command -v cmake
+          command -v ninja
+          bash -n scripts/build-science-batch.sh
+          python3 -m py_compile scripts/science-runtime-audit.py scripts/science-python-audit.py
+      - name: Build native SDKs and test fixtures
+        if: matrix.group != 'runtime' && matrix.group != 'python'
+        run: bash scripts/build-science-batch.sh "$SDK_GROUP"
+      - name: Verify Node and DuckDB embedding APIs
+        if: matrix.group == 'runtime'
+        run: python3 scripts/science-runtime-audit.py "$PWD/.build/science" "$PWD/dist-science" "$PWD/science-report"
+      - name: Audit Python wheels and stage pure Python SymPy
+        if: matrix.group == 'python'
+        run: |
+          set -euo pipefail
+          command -v python3.15 || brew install python@3.15
+          python3.15 -m venv .build/science-python
+          .build/science-python/bin/python -m pip install packaging==25.0
+          .build/science-python/bin/python scripts/science-python-audit.py "$PWD/.build/science" "$PWD/dist-science" "$PWD/science-report"
+      - name: Preserve independently validated outputs
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -d dist-science ]; then exit 0; fi
+          mkdir -p releases-science
+          for component in dist-science/*; do
+            [ -f "$component/VALIDATION.txt" ] || continue
+            name="$(basename "$component")"
+            archive="$PWD/releases-science/$name-ios-arm64.zip"
+            ditto -c -k --keepParent "$component" "$archive"
+            unzip -tq "$archive"
+            (cd releases-science && shasum -a 256 "$(basename "$archive")" > "$name-SHA256SUMS")
+            tag="science-$name-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            gh release create "$tag" "$archive" "releases-science/$name-SHA256SUMS" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Scientific SDK candidate: $name" --notes "$(cat "$component/VALIDATION.txt")"
+            printf '\n- %s: https://github.com/%s/releases/tag/%s\n' "$name" "$GITHUB_REPOSITORY" "$tag" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - name: Upload candidate archives and audit reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: science-${{ matrix.group }}
+          path: |
+            science-report/
+            releases-science/
+          if-no-files-found: warn
+          retention-days: 30

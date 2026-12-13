@@ -1,0 +1,61 @@
+name: Prepare Python iOS SDK
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: macos-26
+    timeout-minutes: 15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Download pinned SDK and audit staging
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          archive="$RUNNER_TEMP/python-3.15.3.tar.gz"
+          curl --proto '=https' --proto-redir '=https' --fail --location --retry 2 --max-time 240 https://www.python.org/ftp/python/3.15.3/python-3.15.3-iOS-XCframework.tar.gz -o "$archive"
+          python3 scripts/stage-python-sdk.py stage "$archive"
+      - name: Package generic test bundle and cross-link embedding API
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/PythonSDKCheck.app"
+          mkdir -p "$app"
+          python3 - "$app" <<'PY'
+          import pathlib, plistlib, sys
+          app = pathlib.Path(sys.argv[1])
+          (app / "Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": "org.example.pythonsdkcheck"}))
+          PY
+          python3 scripts/stage-python-sdk.py package "$app"
+          cat > "$RUNNER_TEMP/check.c" <<'C'
+          #include <Python/Python.h>
+          int main(void) {
+              PyConfig cfg;
+              PyConfig_InitIsolatedConfig(&cfg);
+              cfg.use_system_logger = 0;
+              cfg.configure_c_stdio = 0;
+              PyConfig_Clear(&cfg);
+              return 0;
+          }
+          C
+          xcrun --sdk iphoneos clang -target arm64-apple-ios16.0 -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)" -F "$PWD/.build/python-sdk/iphoneos" -framework Python "$RUNNER_TEMP/check.c" -o "$app/check"
+          xcrun lipo "$app/check" -verify_arch arm64
+          mkdir -p "$RUNNER_TEMP/python-output"
+          ditto -c -k --keepParent "$PWD/.build/python-sdk/iphoneos" "$RUNNER_TEMP/python-output/python-device-sdk.zip"
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/python-output/python-packaging-check.zip"
+          (cd "$RUNNER_TEMP/python-output" && shasum -a 256 *.zip > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: python-ios-device-sdk
+          path: ${{ runner.temp }}/python-output/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Validation scope
+        if: always()
+        run: echo 'Generic SDK staging, duplicate audit, module packaging and ARM64 cross-link only. No application source or physical-device execution.' >> "$GITHUB_STEP_SUMMARY"

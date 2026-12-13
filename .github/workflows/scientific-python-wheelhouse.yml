@@ -1,0 +1,64 @@
+name: Preserve complete geospatial and scientific Python wheelhouse
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preserve:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Retain exact successful Pandas and Shapely artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir preserved
+          cd preserved
+          while read -r name id digest; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$name.zip"
+            printf '%s  %s\n' "$digest" "$name.zip" | sha256sum -c -
+            unzip -tq "$name.zip"
+          done <<'EOF'
+          pandas 16704620145 53c8ed0a19c3aea08b1c8f75ed2b98b1d0e28e0c05bc677185ad60cb54baf876
+          shapely 16704325708 6b5d540e13dcf1364895ce0fa2631538fbc64556bb434754a837de12e70ac23c
+          EOF
+          sha256sum *.zip > SHA256SUMS
+          gh release create science-wheel-candidates-49180766779-r1 *.zip SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Complete Pandas and Shapely iOS wheel candidates" --notes "Exact artifacts from successful run 49180766779; both iOS targets passed binary audits. No device execution verified."
+  closure:
+    needs: preserve
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Resolve exact native candidates and pure Python dependencies
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install packaging==25.0
+          .venv/bin/python scripts/science-wheel-closure.py
+      - name: Publish complete locked wheelhouses
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd closure
+          zip -q -r scientific-python-iphoneos.zip arm64_iphoneos
+          zip -q -r scientific-python-iphonesimulator.zip arm64_iphonesimulator
+          sha256sum scientific-python-*.zip closure.json > SHA256SUMS
+          gh release create "science-python-wheelhouse-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" scientific-python-*.zip closure.json SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Scientific Python iOS wheelhouse candidate" --notes "Pinned dependency metadata closure and prior wheel binary audits; not an installed app or runtime test."
+      - name: Retain closure report even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: science-wheel-closure
+          path: |
+            closure/closure.json
+            closure/wheelhouse/
+          retention-days: 30

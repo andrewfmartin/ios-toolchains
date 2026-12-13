@@ -1,0 +1,50 @@
+name: Verify DuckDB and Python SDKs
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-26
+    timeout-minutes: 12
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+    steps:
+      - name: Verify pinned archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          mkdir -p "$RUNNER_TEMP/sdk-check"
+          cd "$RUNNER_TEMP/sdk-check"
+          curl --proto '=https' --proto-redir '=https' -fL --retry 2 -o duck.zip https://github.com/SwiftStream/Duck/releases/download/cduckdb-v2.0.0-r1/Cduckdb-apple-v2.0.0-r1.xcframework.zip
+          echo 'b626ce714f0b693918ee8b504aa8c1136bd8e71312dc148abf5cff30ad1acf82  duck.zip' | shasum -a 256 -c -
+          curl --proto '=https' --proto-redir '=https' -fL --retry 2 -o python.tar.gz https://www.python.org/ftp/python/3.15.3/python-3.15.3-iOS-XCframework.tar.gz
+          echo '0b397be1701f9a82169a0105fb726ec094b42cf0c8e8e53a0a23eb459481278e  python.tar.gz' | shasum -a 256 -c -
+          mkdir duck python
+          ditto -x -k duck.zip duck
+          tar -xzf python.tar.gz -C python
+          python3 - <<'PY'
+          import pathlib, plistlib, subprocess
+          for name in ("duck", "python"):
+              roots = list(pathlib.Path(name).rglob("*.xcframework"))
+              assert roots, name
+              matched = []
+              for root in roots:
+                  info = plistlib.loads((root / "Info.plist").read_bytes())
+                  seen = set()
+                  for item in info["AvailableLibraries"]:
+                      if item["SupportedPlatform"] != "ios" or "arm64" not in item["SupportedArchitectures"]:
+                          continue
+                      lib = root / item["LibraryIdentifier"] / item["LibraryPath"]
+                      if lib.suffix == ".framework":
+                          plist = plistlib.loads((lib / "Info.plist").read_bytes())
+                          lib = lib / plist["CFBundleExecutable"]
+                      subprocess.run(["xcrun", "lipo", str(lib), "-verify_arch", "arm64"], check=True)
+                      seen.add(item.get("SupportedPlatformVariant", "device"))
+                  print(root, seen)
+                  if {"device", "simulator"} <= seen:
+                      matched.append(root)
+              assert matched, name
+          PY
+          echo 'Archive checksum and architecture checks only. No runtime or linking test. DuckDB third-party binary; Python official distribution.' >> "$GITHUB_STEP_SUMMARY"

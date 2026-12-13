@@ -18,7 +18,7 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
       SDK_GROUP: ${{ matrix.group }}
-      GH_${{ github.token }}: TOKEN
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,6 +38,37 @@ jobs:
       - name: Verify Node and DuckDB embedding APIs
         if: matrix.group == 'runtime'
         run: python3 scripts/science-runtime-audit.py "$PWD/.build/science" "$PWD/dist-science" "$PWD/science-report"
+      - name: Check Accelerate BLAS and LAPACK on host and iOS targets
+        if: matrix.group == 'python'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p science-report .build/science
+          cat > .build/science/accelerate.c <<'EOF'
+          #define ACCELERATE_NEW_LAPACK
+          #include <Accelerate/Accelerate.h>
+          #include <math.h>
+          int main(void) {
+              double a[] = {1,2,3}, b[] = {4,5,6};
+              if (fabs(cblas_ddot(3,a,1,b,1)-32.0)>1e-12) return 1;
+              __LAPACK_int n=2, nrhs=1, lda=2, ldb=2, piv[2], info=0;
+              double m[]={2,0,0,4}, rhs[]={6,8};
+              dgesv_(&n,&nrhs,m,&lda,piv,rhs,&ldb,&info);
+              return info || fabs(rhs[0]-3)>1e-12 || fabs(rhs[1]-2)>1e-12;
+          }
+          EOF
+          for sdk in macosx iphoneos iphonesimulator; do
+            case "$sdk" in
+              macosx) target=arm64-apple-macos;;
+              iphoneos) target=arm64-apple-ios16.0;;
+              iphonesimulator) target=arm64-apple-ios16.0-simulator;;
+            esac
+            root="$(xcrun --sdk "$sdk" --show-sdk-path)"
+            xcrun --sdk "$sdk" clang -target "$target" -isysroot "$root" .build/science/accelerate.c -framework Accelerate -o ".build/science/accelerate-$sdk"
+            xcrun vtool -show-build ".build/science/accelerate-$sdk" | tee "science-report/accelerate-$sdk.txt"
+            if [ "$sdk" = macosx ]; then .build/science/accelerate-macosx; fi
+          done
+          echo "Accelerate BLAS/LAPACK host fixture and target cross-links passed; NumPy/SciPy not tested." >> "$GITHUB_STEP_SUMMARY"
       - name: Audit Python wheels and stage pure Python SymPy
         if: matrix.group == 'python'
         run: |

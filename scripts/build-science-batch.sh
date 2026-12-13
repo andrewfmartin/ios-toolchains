@@ -239,9 +239,9 @@ EOF
     build arrow "$s" "$W/src/arrow/cpp" -DARROW_BUILD_STATIC=ON -DARROW_BUILD_SHARED=OFF -DARROW_PARQUET=ON -DARROW_IPC=ON -DARROW_COMPUTE=OFF -DARROW_FILESYSTEM=ON -DARROW_DATASET=OFF -DARROW_BUILD_TESTS=OFF -DARROW_BUILD_UTILITIES=OFF -DARROW_BUILD_BENCHMARKS=OFF -DARROW_JEMALLOC=OFF -DARROW_MIMALLOC=OFF -DARROW_WITH_ZLIB=OFF -DARROW_WITH_ZSTD=OFF -DARROW_WITH_LZ4=OFF -DARROW_WITH_SNAPPY=OFF -DARROW_WITH_BROTLI=OFF -DARROW_WITH_BZ2=OFF -DARROW_DEPENDENCY_SOURCE=BUNDLED -DARROW_DEPENDENCY_USE_SHARED=OFF -DARROW_SIMD_LEVEL=NONE -DARROW_RUNTIME_SIMD_LEVEL=NONE -DARROW_WITH_BACKTRACE=OFF -DARROW_WITH_OPENSSL=OFF
     p="$W/$s/arrow"; libs=("$p/lib/libparquet.a" "$p/lib/libarrow.a")
     if [ -f "$p/lib/libarrow_bundled_dependencies.a" ]; then libs+=("$p/lib/libarrow_bundled_dependencies.a"); fi
-    check "$s" clang++ arrow "$W/arrow.cc" -std=c++17 -I"$p/include" "${libs[@]}" -lm
+    check "$s" clang++ arrow "$W/arrow.cc" -std=c++17 -I"$p/include" "${libs[@]}" -lm -framework CoreFoundation
   done
-  preserve arrow "Apache Arrow 20.0.0 C++ / uncompressed Parquet round-trip, not PyArrow; bundled dependency audit required"
+  preserve arrow "Apache Arrow 20.0.0 C++ / uncompressed Parquet round-trip, requires CoreFoundation on Apple targets; not PyArrow; bundled dependency audit required"
 }
 case "$G" in
   geos) geometry;;

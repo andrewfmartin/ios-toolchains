@@ -85,6 +85,25 @@ def settings(pkg,target,src,env):
                 subprocess.run([sys.executable,"-m","pip","list","--path",str(host),"--format=json"],stdout=f,check=True)
         for key in ("PIP_FIND_LINKS","PIP_CONSTRAINT","PIP_BUILD_CONSTRAINT"): vals.pop(key,None)
         vals["PYTHONPATH"]=str(host)
+        if pkg in ("pandas","shapely"):
+            # pip --target puts entry points in host/bin; cibuildwheel
+            # intentionally removes host PATH entries. Use an explicit host
+            # launcher rather than relying on a target environment entry point.
+            meson_main=host/"mesonbuild/mesonmain.py"
+            if not meson_main.is_file(): raise RuntimeError("Missing host Meson module")
+            launcher=d/("meson-"+sdk)
+            launcher.write_text("#!/bin/sh\nexec "+shlex.quote(sys.executable)+" -c "+shlex.quote("import sys; sys.path.insert(0,"+repr(str(host))+"); from mesonbuild.mesonmain import main; sys.exit(main())")+" \"$@\"\n")
+            launcher.chmod(0o755)
+            subprocess.run([str(launcher),"--version"],check=True)
+            vals["MESON"]=str(launcher)
+            # meson-python honors the meson config setting as well as MESON.
+            env["CIBW_CONFIG_SETTINGS_IOS"]="meson="+str(launcher)
+            # Add a named tool for backends that invoke meson directly.
+            toolbin=d/("meson-tools-"+sdk); toolbin.mkdir(exist_ok=True)
+            named=toolbin/"meson"
+            if not named.exists(): named.symlink_to(launcher)
+            env["PATH"]=str(toolbin)+os.pathsep+env["PATH"]
+            env["CIBW_XBUILD_TOOLS_IOS"]="cmake ninja pkg-config meson"
         env["CIBW_BUILD_FRONTEND"]="build; args: --no-isolation"
         env["CIBW_BEFORE_BUILD_IOS"]="python -c "+shlex.quote("import numpy,os; assert numpy.get_include()==os.environ['BLI_NUMPY_INCLUDE']; print('Verified host NumPy with target headers:', numpy.get_include())")
         if pkg=="h5py":
@@ -92,6 +111,13 @@ def settings(pkg,target,src,env):
             patch("setup_build.py", "if os.name != 'nt':\n            settings['runtime_library_dirs']", "if os.name != 'nt' and sys.platform != 'ios':\n            settings['runtime_library_dirs']")
         if pkg=="netCDF4":
             patch("setup.py", "runtime_library_dirs=runtime_lib_dirs,", "runtime_library_dirs=[] if sys.platform == 'ios' else runtime_lib_dirs,")
+            # C99 external inline definitions need an out-of-line definition
+            # if the compiler does not inline the call. These private wrappers
+            # can instead be static inline; preserve their upstream bodies.
+            for helper in ("pfnc_inq_varndims","pfnc_inq_vardimid"):
+                patch("external/nc_complex/include/nc_complex/nc_complex.h",
+                      "NC_COMPLEX_EXPORT inline int "+helper+"(",
+                      "static inline int "+helper+"(")
         if pkg in ("GDAL","pyogrio"):
             # Provide config by name as well as GDAL_CONFIG (some backends
             # hardcode gdal-config). cibuildwheel only admits nominated tools.

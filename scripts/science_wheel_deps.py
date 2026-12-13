@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Target SDK settings with separate macOS build-only packages where required."""
-import os,pathlib,shlex,subprocess,sys,tomllib,json
+import os,pathlib,shlex,subprocess,sys,tomllib,json,re
 def settings(pkg,target,src,env):
     sdk=target.removeprefix("arm64_")
     d=pathlib.Path(".build/deps").resolve()
@@ -19,6 +19,10 @@ def settings(pkg,target,src,env):
         f.chmod(0o755)
         return str(f)
     if pkg=="pandas":
+        # MacTypes.h declares nil as a macro. Rename the internal field and uses.
+        header=src/"pandas/_libs/include/pandas/skiplist.h"
+        text=header.read_text(); assert "node_t *nil" in text
+        header.write_text(re.sub(r"\bnil\b","pandas_skiplist_nil",text))
         f=src/"pandas/meson.build"; s=f.read_text()
         start=s.index("incdir_numpy = run_command("); end=s.index("inc_np = include_directories",start)
         f.write_text(s[:start]+"incdir_numpy = run_command(py, ['-c', 'import os; print(os.environ[\"BLI_NUMPY_INCLUDE\"])'], check: true).stdout().strip()\n\n"+s[end:])
@@ -37,6 +41,8 @@ def settings(pkg,target,src,env):
         import shutil
         shutil.copytree(g/"share/proj",internal,dirs_exist_ok=True)
         vals["PROJ_WHEEL"]="1"
+        # Static target libraries need no runtime search directory.
+        patch("setup.py", 'library_dirs if os.name != "nt" and sys.platform != "cygwin" else None', 'library_dirs if os.name != "nt" and sys.platform not in ("cygwin", "ios") else None')
     elif pkg=="lxml":
         x=prefix("libxml2"); t=prefix("libxslt")
         vals["XML2_CONFIG"]=config("xml2-config","2.14.6",f"-I{x}/include/libxml2",f"-L{x}/lib -lxml2 -liconv -lm")
@@ -61,7 +67,7 @@ def settings(pkg,target,src,env):
             f.write_text("#!/bin/sh\ncase \"$1\" in\n --version) echo 3.11.4;;\n --cflags) echo '-I"+str(g/"include")+"';;\n --libs|--dep-libs) echo '"+flags+"';;\n --prefix) echo '"+str(g)+"';;\n *) exit 2;;\nesac\n")
             f.chmod(0o755)
             vals.update(GDAL_CONFIG=str(f),GDAL_VERSION="3.11.4",LDFLAGS=flags)
-    if pkg in ("h5py","netCDF4","GDAL","pyogrio","cftime"):
+    if pkg in ("pandas","shapely","h5py","netCDF4","GDAL","pyogrio","cftime"):
         # These setup scripts import NumPy during builds.  Do not try to import
         # iOS extension binaries into the host interpreter. Install the declared
         # build requirements with genuine macOS Python, keep them out of the
@@ -81,7 +87,11 @@ def settings(pkg,target,src,env):
         vals["PYTHONPATH"]=str(host)
         env["CIBW_BUILD_FRONTEND"]="build; args: --no-isolation"
         env["CIBW_BEFORE_BUILD_IOS"]="python -c "+shlex.quote("import numpy,os; assert numpy.get_include()==os.environ['BLI_NUMPY_INCLUDE']; print('Verified host NumPy with target headers:', numpy.get_include())")
-        if pkg=="h5py": vals["HDF5_MPI"]="OFF"
+        if pkg=="h5py":
+            vals.update(HDF5_MPI="OFF",H5PY_ROS3="0",H5PY_DIRECT_VFD="0")
+            patch("setup_build.py", "if os.name != 'nt':\n            settings['runtime_library_dirs']", "if os.name != 'nt' and sys.platform != 'ios':\n            settings['runtime_library_dirs']")
+        if pkg=="netCDF4":
+            patch("setup.py", "runtime_library_dirs=runtime_lib_dirs,", "runtime_library_dirs=[] if sys.platform == 'ios' else runtime_lib_dirs,")
         if pkg in ("GDAL","pyogrio"):
             # Provide config by name as well as GDAL_CONFIG (some backends
             # hardcode gdal-config). cibuildwheel only admits nominated tools.

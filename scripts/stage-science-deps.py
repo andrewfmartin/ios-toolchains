@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fetch exact validated public SDK releases and NumPy candidates, never host libraries."""
-import hashlib,json,pathlib,shutil,subprocess,sys,urllib.request,zipfile
+import hashlib,json,os,pathlib,posixpath,shutil,subprocess,sys,urllib.request,zipfile
 root=pathlib.Path(".build/deps").resolve(); root.mkdir(parents=True,exist_ok=True)
 repo="https://github.com/andrewfmartin/ios-toolchains/releases/download/"
 locked={
@@ -17,11 +17,32 @@ def fetch(url,sha,dest):
     subprocess.run(["curl","-fL","--retry","3",url,"-o",str(dest)],check=True)
     if hashlib.file_digest(dest.open("rb"),"sha256").hexdigest()!=sha: raise RuntimeError("Digest mismatch: "+url)
 def extract(archive,dest):
+    # The published SDK contains legitimate relative library symlinks.
+    # Extract regular entries first; never write through an archive symlink.
+    dest=pathlib.Path(dest).resolve(); dest.mkdir(parents=True,exist_ok=True)
     with zipfile.ZipFile(archive) as z:
+        links=[]; regular=[]; seen=set()
         for i in z.infolist():
             p=pathlib.PurePosixPath(i.filename)
-            if p.is_absolute() or ".." in p.parts or (i.external_attr>>16)&0o170000==0o120000: raise RuntimeError("Unsafe archive entry")
-        z.extractall(dest)
+            if p.is_absolute() or ".." in p.parts or "\\" in i.filename or not p.parts: raise RuntimeError("Unsafe archive entry")
+            if str(p) in seen: raise RuntimeError("Duplicate archive entry")
+            seen.add(str(p))
+            if (i.external_attr>>16)&0o170000==0o120000:
+                target=z.read(i).decode("utf-8")
+                normalized=posixpath.normpath(str(p.parent/target))
+                if pathlib.PurePosixPath(target).is_absolute() or "\\" in target or normalized==".." or normalized.startswith("../"): raise RuntimeError("Unsafe link target")
+                links.append((p,target))
+            else: regular.append(i)
+        for i in regular:
+            q=dest/pathlib.PurePosixPath(i.filename)
+            if not q.resolve().is_relative_to(dest): raise RuntimeError("Escaping regular entry")
+            z.extract(i,dest)
+        for p,target in links:
+            q=dest/p
+            if not q.parent.resolve().is_relative_to(dest) or q.exists() or q.is_symlink(): raise RuntimeError("Unsafe link placement")
+            q.parent.mkdir(parents=True,exist_ok=True); q.symlink_to(target)
+        for p,target in links:
+            if not (dest/p).resolve(strict=True).is_relative_to(dest): raise RuntimeError("Escaping link")
 for name in needs[pkg]:
     tag,sha=locked[name]; archive=root/(name+".zip")
     fetch(repo+tag+"/"+name+"-ios-arm64.zip",sha,archive)

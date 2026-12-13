@@ -105,7 +105,13 @@ def settings(pkg,target,src,env):
             subprocess.run([str(toolbin/"cython"),"-V"],check=True)
             vals["MESON"]=str(toolbin/"meson")
             vals["CYTHON"]=str(toolbin/"cython")
-            env.pop("CIBW_CONFIG_SETTINGS_IOS",None)
+            # Meson-python's generated iOS cross file selects the compiler,
+            # but does not supply the CPython framework linker arguments.
+            # A second machine file adds those arguments to both C and C++.
+            linkfile=d/("python-link-"+sdk+".ini")
+            vals["BLI_PYTHON_LINK_FILE"]=str(linkfile)
+            vals["BLI_PYTHON_TARGET"]=sdk
+            env["CIBW_CONFIG_SETTINGS_IOS"]="setup-args=--cross-file="+str(linkfile)
             env["PATH"]=str(toolbin)+os.pathsep+env["PATH"]
             env["CIBW_XBUILD_TOOLS_IOS"]="cmake ninja pkg-config meson cython cython3 cythonize"
         env["CIBW_BUILD_FRONTEND"]="build; args: --no-isolation"
@@ -114,6 +120,9 @@ def settings(pkg,target,src,env):
             # Verify the exact executable from inside the cross environment
             # before invoking the PEP 517 backend.
             env["CIBW_BEFORE_BUILD_IOS"]+=" && python -c "+shlex.quote("import os,subprocess,shutil,tempfile,pathlib; subprocess.run([os.environ['MESON'],'--version'],check=True); subprocess.run(['cython','-V'],check=True); subprocess.run(['ninja','--version'],check=True); assert shutil.which('cythonize'); tmp=tempfile.TemporaryDirectory(); p=pathlib.Path(tmp.name)/'probe.pyx'; p.write_text('def answer(): return 42\\n'); subprocess.run(['cython','-3',str(p)],check=True); assert p.with_suffix('.c').stat().st_size>0; print('Host code generators verified inside iOS cross environment')")
+        if pkg in ("pandas","shapely"):
+            preflight=pathlib.Path(__file__).resolve().with_name("verify-ios-python-link.py")
+            env["CIBW_BEFORE_BUILD_IOS"]+=" && python "+shlex.quote(str(preflight))
         if pkg=="h5py":
             vals.update(HDF5_MPI="OFF",H5PY_ROS3="0",H5PY_DIRECT_VFD="0")
             patch("setup_build.py", "if os.name != 'nt':\n            settings['runtime_library_dirs']", "if os.name != 'nt' and sys.platform != 'ios':\n            settings['runtime_library_dirs']")

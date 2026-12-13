@@ -96,8 +96,9 @@ def settings(pkg,target,src,env):
             launcher.chmod(0o755)
             subprocess.run([str(launcher),"--version"],check=True)
             vals["MESON"]=str(launcher)
-            # meson-python honors the meson config setting as well as MESON.
-            env["CIBW_CONFIG_SETTINGS_IOS"]="meson="+str(launcher)
+            # meson-python selects its executable using MESON, not a
+            # PEP 517 config-settings key named meson (rejected by 0.22.1).
+            env.pop("CIBW_CONFIG_SETTINGS_IOS",None)
             # Add a named tool for backends that invoke meson directly.
             toolbin=d/("meson-tools-"+sdk); toolbin.mkdir(exist_ok=True)
             named=toolbin/"meson"
@@ -106,6 +107,10 @@ def settings(pkg,target,src,env):
             env["CIBW_XBUILD_TOOLS_IOS"]="cmake ninja pkg-config meson"
         env["CIBW_BUILD_FRONTEND"]="build; args: --no-isolation"
         env["CIBW_BEFORE_BUILD_IOS"]="python -c "+shlex.quote("import numpy,os; assert numpy.get_include()==os.environ['BLI_NUMPY_INCLUDE']; print('Verified host NumPy with target headers:', numpy.get_include())")
+        if pkg in ("pandas","shapely"):
+            # Verify the exact executable from inside the cross environment
+            # before invoking the PEP 517 backend.
+            env["CIBW_BEFORE_BUILD_IOS"]+=" && python -c "+shlex.quote("import os,subprocess; subprocess.run([os.environ['MESON'],'--version'],check=True)")
         if pkg=="h5py":
             vals.update(HDF5_MPI="OFF",H5PY_ROS3="0",H5PY_DIRECT_VFD="0")
             patch("setup_build.py", "if os.name != 'nt':\n            settings['runtime_library_dirs']", "if os.name != 'nt' and sys.platform != 'ios':\n            settings['runtime_library_dirs']")

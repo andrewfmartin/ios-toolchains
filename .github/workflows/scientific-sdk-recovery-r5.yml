@@ -1,0 +1,67 @@
+name: Scientific SDK recovery round 5
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: scientific-sdk-recovery-r5
+  cancel-in-progress: false
+jobs:
+  retain-wheels:
+    name: Preserve complete NetCDF4 candidate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Verify and publish exact previous artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir preserved
+          cd preserved
+          while read -r name id digest; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$name.zip"
+            printf '%s  %s\n' "$digest" "$name.zip" | sha256sum -c -
+            unzip -tq "$name.zip"
+          done <<'EOF'
+          netCDF4 16702514330 58fc9e55ef26295719b07c99a4e4874558227745dbdb03542366afc9fd4ef8f5
+          EOF
+          sha256sum *.zip > SHA256SUMS
+          gh release create science-wheel-candidates-49177756111-r1 *.zip SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "NetCDF4 iOS wheel candidates" --notes "Exact artifact bytes from run 49177756111. NetCDF4 passed both iOS slice audits. No iOS execution verified."
+  wheels:
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        package: [pandas, shapely]
+    name: CPython 3.15 dependencies / ${{ matrix.package }}
+    runs-on: macos-26
+    timeout-minutes: 50
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+      PACKAGE: ${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Stage checksum-pinned target SDKs and NumPy
+        run: |
+          set -euo pipefail
+          python3 scripts/stage-science-deps.py "$PACKAGE"
+          if ! command -v python3.15 >/dev/null; then brew install python@3.15; fi
+          python3.15 -m venv .build/wheel-tool
+          .build/wheel-tool/bin/python -m pip install cibuildwheel==4.3.5 packaging==25.0
+      - name: Build dependent package against target SDKs
+        run: .build/wheel-tool/bin/python scripts/build-ios-wheel-candidate.py "$PACKAGE"
+      - name: Preserve wheel candidates and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: r5-wheel-${{ matrix.package }}
+          path: wheel-candidate/
+          retention-days: 30

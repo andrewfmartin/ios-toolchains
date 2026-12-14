@@ -14,6 +14,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - kind: scipy-fortran
+            id: 16774773717
+            tag: science-scipy-fortran-49318620921-r1
+            asset: scipy-fortran-success-16774773717.zip
+            notes: "Exact successful run 49318620921 at a118178; SciPy 1.18.1 built with Flang 22.1.8 and original-Fortran LAPACK OpenBLAS 0.3.34. CPython 3.15.3, iOS 16, device and simulator wheels, 103 audited native extensions per target. No runtime verification."
           - kind: openblas-fortran-device
             id: 16730504747
             tag: science-openblas-fortran-iphoneos-49245621440-r1
@@ -79,7 +84,7 @@ jobs:
         run: |
           set -euo pipefail
           verifier=scripts/stage-advanced-artifact.py
-          case "$KIND" in flang-*) verifier=scripts/verify-flang-runtime-artifact.py;; openblas-fortran-*|reference-lapack-*|accelerate-*) verifier=scripts/verify-numerical-backend.py;; esac
+          case "$KIND" in scipy-fortran) verifier=scripts/verify-scipy-fortran.py;; flang-*) verifier=scripts/verify-flang-runtime-artifact.py;; openblas-fortran-*|reference-lapack-*|accelerate-*) verifier=scripts/verify-numerical-backend.py;; esac
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$ASSET"
             python3 "$verifier" "$KIND" "$ASSET"

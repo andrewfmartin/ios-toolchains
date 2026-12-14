@@ -94,7 +94,9 @@ printf '%s\n' 'Removed upstream unconditional macOS minimum flag; CMake supplies
 # Actual allocatable arrays, matrix multiplication, formatted I/O, C ABI.
 cat > "$D/fixture.f90" <<'EOF'
 module scientific_probe
-  use iso_c_binding
+  use, intrinsic :: iso_c_binding
+  use, intrinsic :: iso_fortran_env, only: real64
+  use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
   implicit none
 contains
   subroutine solve_probe(result, status) bind(C)
@@ -111,6 +113,7 @@ contains
     write(text,'(F10.3)',iostat=ios) result
     status = ios
     if (ios == 0 .and. trim(adjustl(text)) /= '54.000') status = 1
+    if (.not. ieee_is_finite(result) .or. c_double /= real64) status = 2
     deallocate(a,b,c)
   end subroutine
 end module
@@ -140,12 +143,25 @@ for sdk in macosx iphoneos iphonesimulator; do
   moddir="$prefix/include/flang"
   mkdir -p "$moddir"
   cp "$S/flang/include/flang/ISO_Fortran_binding.h" "$moddir/"
+  # Explicit USE, INTRINSIC in this release may search only the executable's
+  # default ../include/flang directory. A per-target driver copy prevents
+  # accidental reuse of macOS modules (a symlink to the executable would
+  # resolve to the host path). The compiler is not recompiled.
+  driver="$F"
+  if [ "$sdk" != macosx ]; then
+    driverroot="$W/$sdk-driver"
+    mkdir -p "$driverroot/bin" "$driverroot/include"
+    cp -c "$F" "$driverroot/bin/flang" 2>/dev/null || cp -L "$F" "$driverroot/bin/flang"
+    ln -s "$moddir" "$driverroot/include/flang"
+    driver="$driverroot/bin/flang"
+    "$driver" --version | grep -F '22.1.8'
+  fi
   for name in "${modules[@]}"; do
     if [ "$sdk" = macosx ]; then
       cp "$H/include/flang/$name.mod" "$moddir/"
     else
       # Same source and compiler as host, with this target's preprocessing/ABI.
-      "$F" --target="$triple" -isysroot "$sysroot" -cpp -fsyntax-only \
+      "$driver" --target="$triple" -isysroot "$sysroot" -cpp -fsyntax-only \
         -I"$moddir" -fintrinsic-modules-path "$moddir" -module-dir "$moddir" \
         "$S/flang/module/$name.f90"
     fi
@@ -153,8 +169,12 @@ for sdk in macosx iphoneos iphonesimulator; do
   done
   # Fail before runtime compilation if the required intrinsic interface
   # cannot be consumed by the selected compiler target.
-  (cd "$W/$sdk-test"; "$F" --target="$triple" -isysroot "$sysroot" -I"$moddir" -fintrinsic-modules-path "$moddir" -O2 -c "$D/fixture.f90" -o fixture.o)
+  (cd "$W/$sdk-test"; "$driver" --target="$triple" -isysroot "$sysroot" -I"$moddir" -fintrinsic-modules-path "$moddir" -O2 -c "$D/fixture.f90" -o fixture.o)
   xcrun vtool -show-build "$W/$sdk-test/fixture.o" | tee "$D/reports/$sdk-object.txt"
+  case "$sdk" in
+    macosx) platform=MACOS;; iphoneos) platform=IOS;; iphonesimulator) platform=IOSSIMULATOR;;
+  esac
+  grep -E "platform[[:space:]]+${platform}$" "$D/reports/$sdk-object.txt"
   extra=()
   if [ "$sdk" != macosx ]; then
     extra+=(-DCMAKE_SYSTEM_NAME=iOS -DCMAKE_SYSTEM_PROCESSOR=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0)
@@ -169,7 +189,7 @@ for sdk in macosx iphoneos iphonesimulator; do
     -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
     -DCMAKE_C_COMPILER="$(xcrun --sdk "$sdk" --find clang)" \
     -DCMAKE_CXX_COMPILER="$(xcrun --sdk "$sdk" --find clang++)" \
-    -DCMAKE_Fortran_COMPILER="$F" -DCMAKE_Fortran_COMPILER_WORKS=YES \
+    -DCMAKE_Fortran_COMPILER="$driver" -DCMAKE_Fortran_COMPILER_WORKS=YES \
     -DCMAKE_C_COMPILER_TARGET="$triple" -DCMAKE_CXX_COMPILER_TARGET="$triple" \
     -DCMAKE_Fortran_COMPILER_TARGET="$triple" \
     "-DCMAKE_Fortran_FLAGS=--target=$triple -isysroot $sysroot -I$moddir -fintrinsic-modules-path $moddir" \

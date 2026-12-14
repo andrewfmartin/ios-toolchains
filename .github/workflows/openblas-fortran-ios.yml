@@ -1,0 +1,61 @@
+name: Build OpenBLAS with original Fortran LAPACK
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    name: Original Fortran LAPACK / ${{ matrix.sdk }}
+    runs-on: macos-26
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: [iphoneos, iphonesimulator]
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+      SDK: ${{ matrix.sdk }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify runner and stage exact compiler and runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          xcodebuild -version | grep -Fx 'Xcode 26.4.1'
+          test "$(uname -m)" = arm64
+          bash -n scripts/build-openblas-fortran.sh scripts/test-openblas-fortran-simulator.sh
+          gh release download flang-host-22.1.8-49211239707-r1 --repo "$GITHUB_REPOSITORY" --pattern flang-checkpoint-16726461453.zip
+          python3 scripts/stage-flang-checkpoint.py flang-checkpoint-16726461453.zip --stage
+          asset=flang-runtime-16728301299.zip
+          if ! gh release download flang-runtime-ios-49235860309-r1 --repo "$GITHUB_REPOSITORY" --pattern "$asset"; then
+            rm -f "$asset"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16728301299/zip" > "$asset"
+          fi
+          python3 scripts/verify-flang-runtime-artifact.py flang-runtime "$asset"
+          mkdir fortran-sdk
+          unzip -q "$asset" -d fortran-sdk
+      - name: Compile original LAPACK and link numerical fixture
+        run: |
+          mkdir -p "openblas-fortran-report/$SDK"
+          rc=0
+          bash scripts/build-openblas-fortran.sh "$SDK" > "openblas-fortran-report/$SDK/build.log" 2>&1 || rc=$?
+          tail -c 10000 "openblas-fortran-report/$SDK/build.log"
+          exit "$rc"
+      - name: Execute genuine LAPACK on iOS simulator
+        if: matrix.sdk == 'iphonesimulator'
+        timeout-minutes: 15
+        run: bash scripts/test-openblas-fortran-simulator.sh
+      - name: Retain target SDK and reports independently
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: openblas-fortran-${{ matrix.sdk }}
+          path: |
+            openblas-fortran-sdk/
+            openblas-fortran-report/
+          if-no-files-found: warn
+          retention-days: 30

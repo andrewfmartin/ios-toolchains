@@ -55,3 +55,8 @@ Maintain this ledger at each workflow review. Record new run IDs and artifacts; 
 - Public SDK provider verification candidate: pinned Python exports, actual wheel undefined symbols, SDK stub paths, dynamic lookup rejection, both slices.
 - Public historical reconciliation candidate: paginated main workflow history and failure/cancellation inventory.
 - System symbol/reexport closure, archive resolution, runtime routing, scientific acceptance and offline resource checks remain open. Do not promote on inventory alone.
+
+## 21:24 UTC runtime fixture lane
+- Added target-only scientific fixtures for numerical solve/FFT/sparse/integration, NetCDF-to-HDF5 readback, offline PROJ/GDAL transform and GEOS, Arrow Parquet roundtrip.
+- Added target terminal alias, genuine Node, Lua and repeated invocation fixtures. Linux workflow validates syntax and rejects desktop science execution; actual target execution remains mandatory.
+- Shared-state concurrency, backend selection, WASM/LLVM routing, cancellation, archive closure and full offline resource inventory remain open.

@@ -1,10 +1,22 @@
 name: Scientific Python advanced bindings
 on:
   workflow_dispatch:
+    inputs:
+      package:
+        description: Scientific package to build
+        required: true
+        type: choice
+        default: scipy
+        options:
+          - scipy
+          - pyarrow
+          - both
 permissions:
   contents: read
 jobs:
   preserve-openblas:
+    if: ${{ inputs.package != 'pyarrow' }}
+    continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -31,25 +43,20 @@ jobs:
             gh release create "$tag" "$asset" SHA256SUMS --repo "$GITHUB_REPOSITORY" --target 8cc21fb4af556e706e6187585277c96ba7d353c2 --prerelease --title "OpenBLAS 0.3.34 LP64 C LAPACK iOS SDK" --notes "Exact original artifact. Host dgesv fixture passed; device and simulator cross-links passed. No SciPy wheels or iOS execution verified. Use scripts/stage-openblas-artifact.py to validate and stage only native SDK files."
           fi
   advanced:
-    needs: preserve-openblas
-    if: ${{ always() && !cancelled() }}
     name: Advanced / ${{ matrix.package }}
     runs-on: macos-26
     timeout-minutes: 150
     permissions:
       contents: read
+      actions: read
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - package: scipy
-            native: openblas-c
-          - package: pyarrow
-            native: arrow26
+        package: ${{ fromJSON(inputs.package == 'both' && '["scipy","pyarrow"]' || (inputs.package == 'pyarrow' && '["pyarrow"]' || '["scipy"]')) }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
       PACKAGE: ${{ matrix.package }}
-      NATIVE: ${{ matrix.native }}
+      NATIVE: arrow26
     steps:
       - uses: actions/checkout@v4
         with:
@@ -72,10 +79,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release download science-openblas-c-49183275019-r1 --repo "$GITHUB_REPOSITORY" --pattern advanced-scipy-16705074516.zip
+          asset=advanced-scipy-16705074516.zip
+          if ! gh release download science-openblas-c-49183275019-r1 --repo "$GITHUB_REPOSITORY" --pattern "$asset"; then
+            rm -f "$asset"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16705074516/zip" > "$asset"
+          fi
           .build/wheel-tool/bin/python scripts/stage-openblas-artifact.py advanced-scipy-16705074516.zip --stage
       - name: Build native dependency and validate fixture
-        if: ${{ matrix.native == 'arrow26' }}
+        if: ${{ matrix.package == 'pyarrow' }}
         run: |
           mkdir -p science-report
           rc=0

@@ -10,6 +10,7 @@ import zipfile
 INPUTS = {
     "scipy": ("ce1ebea84f6181035721ac422c676a363bcca7b375ef86afd33a4e2355856083", "openblas"),
     "arrow26": ("34d0c5013e4fd747bbb1c92b8a6d100292ce1012561e4ddc82103095f1f2a506", "arrow26"),
+    "pyarrow": ("c5eb09bd9271e9452f83a09a2789241ad1806c076ffcb085eaf316177211a988", "arrow26"),
 }
 TARGETS = ("iphoneos", "iphonesimulator")
 
@@ -47,8 +48,9 @@ def main():
         print("Verified", len(manifest), "native SDK manifest entries")
         report=json.loads(z.read("wheel-candidate/binary-audit.json"))
         wheels={n for n in names if n.startswith("wheel-candidate/") and n.endswith(".whl")}
-        if a.kind=="scipy":
-            expected_wheels={"wheel-candidate/scipy-1.18.1-cp315-cp315-ios_16_0_arm64_"+sdk+".whl" for sdk in TARGETS}
+        if a.kind in ("scipy","pyarrow"):
+            wheel_prefix = "scipy-1.18.1-cp315-cp315-ios_16_0_arm64_" if a.kind=="scipy" else "pyarrow-26.0.1-cp315-cp315-ios_13_0_arm64_"
+            expected_wheels={"wheel-candidate/"+wheel_prefix+sdk+".whl" for sdk in TARGETS}
             if wheels!=expected_wheels or len(report)!=2:
                 raise RuntimeError("Missing expected SciPy wheels or reports")
             for sdk in TARGETS:
@@ -56,6 +58,10 @@ def main():
                 name="wheel-candidate/"+item["file"]
                 if name not in wheels or hashlib.sha256(z.read(name)).hexdigest()!=item["sha256"] or not item["binaries"]:
                     raise RuntimeError("Invalid SciPy binary report")
+                if a.kind=="pyarrow":
+                    platform = "2" if sdk=="iphoneos" else "7"
+                    if len(item["binaries"])!=14 or any(b["platforms"]!=[platform] or b["minos"]!=["16.0"] for b in item["binaries"]):
+                        raise RuntimeError("Unexpected PyArrow binary platform or deployment target")
                 print(sdk, len(item["binaries"]), "audited native binaries; wheel digest verified")
         else:
             if wheels or report:

@@ -14,6 +14,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - kind: flang-runtime
+            id: 16728301299
+            tag: flang-runtime-ios-49235860309-r1
+            asset: flang-runtime-16728301299.zip
+            notes: "LLVM Flang-RT 22.1.8 device and simulator runtime from successful run 49235860309, commit b606e81. Host execution and both target links passed. Separate simulator execution evidence release. No physical-device execution."
+          - kind: flang-simulator
+            id: 16728067143
+            tag: flang-simulator-evidence-49235860309-r1
+            asset: flang-simulator-16728067143.zip
+            notes: "Exact simulator execution reports from run 49235860309; numerical fixture and handled/unhandled command failure behavior passed."
+          - kind: pyarrow
+            id: 16708749600
+            tag: science-pyarrow-49194392494-r1
+            asset: pyarrow-success-16708749600.zip
+            notes: "PyArrow 26.0.1 device and simulator wheels and native Arrow SDK from run 49194392494. Binary audit passed; Mach-O minimum iOS 16 despite wheel tag iOS 13. No device runtime validation."
           - kind: scipy
             id: 16707988618
             tag: science-scipy-49191003387-r1
@@ -38,12 +53,14 @@ jobs:
           NOTES: ${{ matrix.notes }}
         run: |
           set -euo pipefail
+          verifier=scripts/stage-advanced-artifact.py
+          case "$KIND" in flang-*) verifier=scripts/verify-flang-runtime-artifact.py;; esac
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$ASSET"
-            python3 scripts/stage-advanced-artifact.py "$KIND" "$ASSET"
+            python3 "$verifier" "$KIND" "$ASSET"
           else
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ID/zip" > "$ASSET"
-            python3 scripts/stage-advanced-artifact.py "$KIND" "$ASSET"
+            python3 "$verifier" "$KIND" "$ASSET"
             sha256sum "$ASSET" > SHA256SUMS
             gh release create "$TAG" "$ASSET" SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "$KIND validated iOS build" --notes "$NOTES"
           fi

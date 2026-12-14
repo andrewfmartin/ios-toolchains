@@ -50,3 +50,8 @@ Maintain this ledger at each workflow review. Record new run IDs and artifacts; 
 ## 21:18 UTC independent public work
 - Added provider contracts workflow: enumerate extension suffixes, module name collisions, distinct system SDK dependencies and external provider consumers from pinned inventory.
 - Independent work remains: actual CPython suffix and export verification, Apple SDK symbol resolution, static archive closure, scientific acceptance, routing/worker harnesses. No private runners authorized.
+
+## 21:21 UTC full outstanding scope
+- Public SDK provider verification candidate: pinned Python exports, actual wheel undefined symbols, SDK stub paths, dynamic lookup rejection, both slices.
+- Public historical reconciliation candidate: paginated main workflow history and failure/cancellation inventory.
+- System symbol/reexport closure, archive resolution, runtime routing, scientific acceptance and offline resource checks remain open. Do not promote on inventory alone.

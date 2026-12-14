@@ -1,0 +1,38 @@
+name: Public Apple SDK and Python provider verification
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-26
+    timeout-minutes: 35
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Stage preserved wheelhouse and pinned Python
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          xcodebuild -version | grep -Fx 'Xcode 26.4.1'
+          mkdir inputs python-sdk
+          gh release download science-python-unified-49331186174-1 --repo "$GITHUB_REPOSITORY" --pattern 'scientific-python-*.zip' --pattern SHA256SUMS --pattern closure.json --dir inputs
+          (cd inputs && shasum -a 256 -c SHA256SUMS)
+          curl --fail --location --retry 3 https://www.python.org/ftp/python/3.15.3/python-3.15.3-iOS-XCframework.tar.gz -o python.tar.gz
+          echo '0b397be1701f9a82169a0105fb726ec094b42cf0c8e8e53a0a23eb459481278e  python.tar.gz' | shasum -a 256 -c -
+          tar -xzf python.tar.gz -C python-sdk
+      - name: Verify actual binaries
+        run: |
+          set -euo pipefail
+          root=$(find python-sdk -type d -name Python.xcframework)
+          test -d "$root"
+          python3 scripts/native-audit/sdk_provider_audit.py inputs "$root" provider-report
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sdk-provider-audit
+          path: provider-report/

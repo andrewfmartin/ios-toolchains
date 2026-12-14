@@ -1,0 +1,25 @@
+name: Public historical workflow reconciliation
+on:
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Collect all recent workflow runs and failed jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir report
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?per_page=100&branch=main" --jq '.workflow_runs[] | {id,name,path,head_sha,status,conclusion,created_at,html_url}' > report/runs.jsonl
+          jq -s 'group_by(.path) | map(sort_by(.created_at)|reverse|{workflow:.[0].path,latest:.[0],failures:map(select(.conclusion=="failure" or .conclusion=="cancelled" or .conclusion=="timed_out"))})' report/runs.jsonl > report/history.json
+          jq -r '.[] | [.workflow,.latest.status,.latest.conclusion,(.failures|length)]|@tsv' report/history.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: historical-workflow-reconciliation
+          path: report/

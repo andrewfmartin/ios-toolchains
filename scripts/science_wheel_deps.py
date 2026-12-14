@@ -136,6 +136,34 @@ def settings(pkg,target,src,env):
                         ver=subprocess.check_output([sys.executable,"-c","import sys; sys.path.insert(0,"+repr(str(host))+"); import pybind11; print(pybind11.__version__)"],text=True).strip()
                     (pc/(name+".pc")).write_text("Name: "+name+"\nDescription: verified build input\nVersion: "+ver+"\nCflags: "+flags+"\nLibs: "+libs+"\n")
                 vals["PKG_CONFIG_LIBDIR"]=str(pc)
+                # Explicitly separate macOS generators from iOS target tools.
+                from shutil import which
+                pkgconf=which("pkg-config")
+                if not pkgconf: raise RuntimeError("Missing macOS pkg-config executable")
+                pkgconf=str(pathlib.Path(pkgconf).resolve())
+                pc_tool=toolbin/"target-pkg-config"
+                pc_tool.write_text("#!/bin/sh\nexec env -u PKG_CONFIG_SYSROOT_DIR PKG_CONFIG_PATH='' PKG_CONFIG_LIBDIR="+shlex.quote(str(pc))+" "+shlex.quote(pkgconf)+' "$@"\n')
+                pc_tool.chmod(0o755)
+                for name,version in (("numpy","2.5.5"),("openblas","0.3.34")):
+                    actual=subprocess.check_output([str(pc_tool),"--modversion",name],text=True).strip()
+                    if actual!=version: raise RuntimeError("Wrong target pkg-config version: "+name+" "+actual)
+                subprocess.run([str(pc_tool),"--exists","pybind11"],check=True)
+                macsdk=subprocess.check_output(["xcrun","--sdk","macosx","--show-sdk-path"],text=True).strip()
+                native=d/("scipy-native-"+sdk+".ini")
+                commands={}
+                for lang,compiler,suffix,body in (("c","clang",".c","int main(void){return 0;}"),("cpp","clang++",".cc","#include <iostream>\nint main(){std::cout << 42;return 0;}")):
+                    binary=subprocess.check_output(["xcrun","--sdk","macosx","--find",compiler],text=True).strip()
+                    command=[binary,"-target","arm64-apple-macos","-isysroot",macsdk]
+                    probe=toolbin/("native-probe"+suffix)
+                    exe=toolbin/("native-probe-"+lang)
+                    probe.write_text(body)
+                    subprocess.run(command+[str(probe),"-o",str(exe)],check=True)
+                    subprocess.run([str(exe)],check=True)
+                    commands[lang]=command
+                native.write_text("[binaries]\n"+"".join(k+" = "+repr(v)+"\n" for k,v in commands.items())+"[built-in options]\nc_args = []\ncpp_args = []\nc_link_args = []\ncpp_link_args = []\n")
+                vals["BLI_SCIPY_PKG_CONFIG"]=str(pc_tool)
+                vals["BLI_SCIPY_NATIVE_FILE"]=str(native)
+                env["CIBW_CONFIG_SETTINGS_IOS"]+=" setup-args=--native-file="+str(native)
                 env["CIBW_XBUILD_TOOLS_IOS"]+=" f2py numpy-config"
                 env["CIBW_CONFIG_SETTINGS_IOS"]+=" setup-args=-D_without-fortran=true setup-args=-Dblas=openblas setup-args=-Dlapack=openblas setup-args=-Duse-ilp64=false setup-args=-Duse-pythran=false"
         if pkg=="pyarrow":

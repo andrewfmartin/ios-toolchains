@@ -16,8 +16,6 @@ jobs:
         include:
           - package: scipy
             native: openblas-c
-          - package: nanoarrow
-            native: none
           - package: pyarrow
             native: arrow26
     env:
@@ -33,6 +31,8 @@ jobs:
           set -euo pipefail
           xcodebuild -version | grep -Fx 'Xcode 26.4.1'
           bash -n scripts/build-science-batch.sh
+          command -v pkg-config >/dev/null || brew install pkgconf
+          python3 -m py_compile scripts/patch-arrow26-boost.py scripts/verify-ios-python-link.py
           python3 scripts/stage-science-deps.py "$PACKAGE"
           if ! command -v python3.15 >/dev/null; then brew install python@3.15; fi
           python3.15 -m venv .build/wheel-tool
@@ -40,7 +40,12 @@ jobs:
           .build/wheel-tool/bin/python -m py_compile scripts/science_wheel_deps.py scripts/prepare-pyarrow-ios.py
       - name: Build native dependency and validate fixture
         if: ${{ matrix.native != 'none' }}
-        run: bash scripts/build-science-batch.sh "$NATIVE"
+        run: |
+          mkdir -p science-report
+          rc=0
+          bash scripts/build-science-batch.sh "$NATIVE" > science-report/native-console.log 2>&1 || rc=$?
+          tail -c 8000 science-report/native-console.log
+          exit "$rc"
       - name: Build CPython 3.15 iOS bindings
         run: .build/wheel-tool/bin/python scripts/build-ios-wheel-candidate.py "$PACKAGE"
       - name: Retain native SDK and wheel candidates and reports

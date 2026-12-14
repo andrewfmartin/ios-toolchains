@@ -259,6 +259,8 @@ EOF
 }
 arrow26() {
   fetch arrow26 apache/arrow 9e5d6978e9acf372cc989aaaf94e863fe8582c90
+  # Patch only IDE source grouping after the pinned Boost archive is verified.
+  python3 scripts/patch-arrow26-boost.py "$W/src/arrow26/cpp/cmake_modules/ThirdpartyToolchain.cmake" "$PWD/scripts/patch-boost-locale.cmake"
   cat > "$W/arrow26.cc" <<'EOF'
 #include <arrow/api.h>
 #include <arrow/io/api.h>

@@ -48,5 +48,16 @@ with tempfile.TemporaryDirectory() as tmp:
 # Explicit host-machine linker options, independent of Meson's native tools.
 # The generated meson-python file supplies [binaries] and [host_machine].
 machine=pathlib.Path(os.environ["BLI_PYTHON_LINK_FILE"])
-machine.write_text("[built-in options]\n"+"".join(k+" = "+repr(flags)+"\n" for k in ("c_link_args","cpp_link_args")))
+config="[built-in options]\n"+"".join(k+" = "+repr(flags)+"\n" for k in ("c_link_args","cpp_link_args"))
+if "BLI_SCIPY_PKG_CONFIG" in os.environ:
+    pc=os.environ["BLI_SCIPY_PKG_CONFIG"]
+    inc=os.environ["BLI_NUMPY_INCLUDE"]
+    for name in ("numpy","pybind11","openblas"):
+        run(pc,"--exists",name)
+        print(name,"target pkg-config:",output(pc,"--cflags","--libs",name).strip())
+    if "-I"+inc not in output(pc,"--cflags","numpy").split():
+        raise RuntimeError("pkg-config did not resolve audited target NumPy headers")
+    config+="[binaries]\npkg-config = "+repr(pc)+"\n[properties]\nnumpy-include-dir = "+repr(inc)+"\n"
+    print("SciPy native machine file:",pathlib.Path(os.environ["BLI_SCIPY_NATIVE_FILE"]).read_text())
+machine.write_text(config)
 print("Verified CPython link flags:",machine.read_text())

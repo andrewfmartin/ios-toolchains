@@ -101,7 +101,15 @@ end subroutine
             run("xcrun","--sdk",sdk,"clang++","-target",target,"-isysroot",sysroot,"-dynamiclib",str(co),str(o),*blas,runtime,*flags,"-Wl,-undefined,error","-o",str(so))
             print("Fortran/OpenBLAS/Python target link verified:",output("xcrun","otool","-L",str(so)))
             fso=d/"flang-probe.dylib"
-            run(*fc,"-shared",str(co),str(o),*blas,*fframework,"-Wl,-undefined,error","-o",str(fso))
+            # Reproduce the precise Darwin flags emitted by Meson for _fblas.
+            # The adapter must link the real mixed-language dylib, not just
+            # pass a version check or a plain Fortran executable.
+            run(*fc,"-Wl,-dead_strip_dylibs","-Wl,-headerpad_max_install_names","-dynamiclib",str(co),str(o),*blas,*flags,"-Wl,-undefined,error","-o",str(fso))
+            fbuild=output("xcrun","vtool","-show-build",str(fso))
+            if not re.search(r"(?m)^\s*platform\s+"+expected+r"\s*$",fbuild):
+                raise RuntimeError("Wrong adapter-linked platform: "+fbuild)
+            if "DYLIB" not in output("xcrun","otool","-hv",str(fso)):
+                raise RuntimeError("Adapter did not produce a Mach-O dylib")
             linked=output("xcrun","otool","-L",str(fso))
             if "Python.framework/Python" not in linked:
                 raise RuntimeError("Flang-linked module missing Python framework")

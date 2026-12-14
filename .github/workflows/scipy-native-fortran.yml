@@ -27,7 +27,8 @@ jobs:
           xcodebuild -version | grep -Fx 'Xcode 26.4.1'
           bash -n scripts/build-science-batch.sh
           command -v pkg-config >/dev/null || brew install pkgconf
-          python3 -m py_compile scripts/patch-arrow26-boost.py scripts/verify-ios-python-link.py
+          python3 -m py_compile scripts/patch-arrow26-boost.py scripts/verify-ios-python-link.py scripts/flang-ios-driver.py
+          python3 scripts/flang-ios-driver.py --self-test
           python3 scripts/stage-science-deps.py "$PACKAGE"
           if ! command -v python3.15 >/dev/null; then brew install python@3.15; fi
           python3.15 -m venv .build/wheel-tool

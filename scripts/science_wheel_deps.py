@@ -194,7 +194,15 @@ def settings(pkg,target,src,env):
                     (driverroot/"lib/libflang_rt.runtime.a").symlink_to(runtime)
                     if not runtime.is_file() or not (mod/"iso_c_binding.mod").is_file():
                         raise RuntimeError("Incomplete target Fortran SDK")
-                    vals.update(BLI_FLANG=str(driver),BLI_FLANG_MODULES=str(mod),BLI_FLANG_RUNTIME=str(runtime))
+                    # Keep Flang itself intact; use a sibling adapter with the
+                    # real host interpreter, not the target Python executable.
+                    shim_source=pathlib.Path(__file__).resolve().with_name("flang-ios-driver.py")
+                    shim=driver.parent/"flang-ios"
+                    shim.write_text("#!"+sys.executable+"\n"+shim_source.read_text().split("\n",1)[1])
+                    shim.chmod(0o755)
+                    subprocess.run([str(shim),"--self-test"],check=True)
+                    subprocess.run([str(shim),"--version"],check=True)
+                    vals.update(BLI_FLANG=str(shim),BLI_FLANG_MODULES=str(mod),BLI_FLANG_RUNTIME=str(runtime))
                 env["CIBW_CONFIG_SETTINGS_IOS"]+=" setup-args=-D_without-fortran="+("false" if full else "true")+" setup-args=-Dblas=openblas setup-args=-Dlapack=openblas setup-args=-Duse-ilp64=false setup-args=-Duse-pythran=false"
         if pkg=="pyarrow":
             # Match the 26.0.1 source to the native build in this same job.

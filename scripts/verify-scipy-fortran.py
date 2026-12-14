@@ -36,9 +36,10 @@ def main():
                 require(len(binaries)==103 and {b["path"] for b in binaries}=={n for n in members if n.endswith(".so")},"Unexpected native binary inventory")
                 require(all(b["platforms"]==[platform] and b["minos"]==["16.0"] for b in binaries),"Wrong binary target")
                 for b in binaries:
-                    for line in b["dependencies"].splitlines():
-                        if not line.startswith(("\t"," ")): continue
-                        dep=line.strip().split(" (compatibility version",1)[0]
+                    lines=[line.strip().split(" (compatibility version",1)[0] for line in b["dependencies"].splitlines() if line.startswith(("\t"," "))]
+                    # otool -L lists the dylib install ID before dependencies.
+                    require(lines and lines[0]==b["path"],"Wrong extension install identity")
+                    for dep in lines[1:]:
                         require(dep in ("/usr/lib/libSystem.B.dylib","/usr/lib/libc++.1.dylib","@rpath/Python.framework/Python"),"Unexpected dependency: "+dep)
                 require(any("/_fblas." in n for n in members) and any("/_flapack." in n for n in members),"Missing LAPACK bindings")
             print(sdk, len(data),"bytes;",len(binaries),"native modules verified")

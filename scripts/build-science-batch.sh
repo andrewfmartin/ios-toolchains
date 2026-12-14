@@ -261,6 +261,7 @@ arrow26() {
   fetch arrow26 apache/arrow 9e5d6978e9acf372cc989aaaf94e863fe8582c90
   # Patch only IDE source grouping after the pinned Boost archive is verified.
   python3 scripts/patch-arrow26-boost.py "$W/src/arrow26/cpp/cmake_modules/ThirdpartyToolchain.cmake" "$PWD/scripts/patch-boost-locale.cmake"
+  python3 scripts/patch-arrow26-deployment.py "$W/src/arrow26/cpp/cmake_modules/ThirdpartyToolchain.cmake"
   cat > "$W/arrow26.cc" <<'EOF'
 #include <arrow/api.h>
 #include <arrow/io/api.h>
@@ -271,7 +272,11 @@ int main(){arrow::Int64Builder b;if(!b.Append(42).ok())return 1;auto a=b.Finish(
 EOF
   for s in host iphoneos iphonesimulator; do
     build arrow26 "$s" "$W/src/arrow26/cpp" -DARROW_BUILD_STATIC=ON -DARROW_BUILD_SHARED=OFF -DARROW_PARQUET=ON -DARROW_IPC=ON -DARROW_COMPUTE=ON -DARROW_ACERO=ON -DARROW_FILESYSTEM=ON -DARROW_DATASET=ON -DARROW_CSV=ON -DARROW_JSON=ON -DARROW_BUILD_TESTS=OFF -DARROW_BUILD_UTILITIES=OFF -DARROW_BUILD_BENCHMARKS=OFF -DARROW_JEMALLOC=OFF -DARROW_MIMALLOC=OFF -DARROW_WITH_ZLIB=ON -DARROW_WITH_ZSTD=ON -DARROW_WITH_LZ4=ON -DARROW_WITH_SNAPPY=ON -DARROW_WITH_BROTLI=OFF -DARROW_WITH_BZ2=OFF -DARROW_DEPENDENCY_SOURCE=BUNDLED -DARROW_DEPENDENCY_USE_SHARED=OFF -DARROW_SIMD_LEVEL=NONE -DARROW_RUNTIME_SIMD_LEVEL=NONE -DARROW_WITH_BACKTRACE=OFF -DARROW_WITH_OPENSSL=OFF -DARROW_S3=OFF -DARROW_FLIGHT=OFF -DARROW_GCS=OFF -DARROW_AZURE=OFF
-    p="$W/$s/arrow26"; libs=("$p/lib/libparquet.a" "$p/lib/libarrow.a")
+    p="$W/$s/arrow26"
+    if [ "$s" != host ]; then
+      python3 scripts/verify-ios-static-archives.py "$p/lib" --sdk "$s" --report "$R/$s-arrow26-archive-audit.json"
+    fi
+    libs=("$p/lib/libparquet.a" "$p/lib/libarrow.a")
     if [ -f "$p/lib/libarrow_bundled_dependencies.a" ]; then libs+=("$p/lib/libarrow_bundled_dependencies.a"); fi
     check "$s" clang++ arrow26 "$W/arrow26.cc" -std=c++20 -I"$p/include" "${libs[@]}" -lm -lz -framework CoreFoundation
   done

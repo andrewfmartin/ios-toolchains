@@ -14,6 +14,29 @@ on:
 permissions:
   contents: read
 jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Reject incompatible Arrow SDK before reserving a Mac
+        if: ${{ inputs.package != 'scipy' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          asset=arrow26-native-16709307668.zip
+          gh release download science-arrow26-49190344902-r1 --repo "$GITHUB_REPOSITORY" --pattern "$asset"
+          echo "34d0c5013e4fd747bbb1c92b8a6d100292ce1012561e4ddc82103095f1f2a506  $asset" | sha256sum -c -
+          python3 scripts/verify-ios-static-archives.py "$asset" --report arrow-sdk-preflight.json
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.package != 'scipy'
+        with:
+          name: arrow-sdk-preflight
+          path: arrow-sdk-preflight.json
+          if-no-files-found: warn
   preserve-openblas:
     if: ${{ inputs.package != 'pyarrow' }}
     continue-on-error: true
@@ -43,6 +66,7 @@ jobs:
             gh release create "$tag" "$asset" SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "OpenBLAS 0.3.34 LP64 C LAPACK iOS SDK" --notes "Exact original artifact 16705074516 from run 49183275019, built at commit 8cc21fb4af556e706e6187585277c96ba7d353c2. Release tag identifies the preservation workflow commit, not the original compilation commit. Host dgesv fixture passed; device and simulator cross-links passed. No SciPy wheels or iOS execution verified. Use scripts/stage-openblas-artifact.py to validate and stage only native SDK files."
           fi
   advanced:
+    needs: preflight
     name: Advanced / ${{ matrix.package }}
     runs-on: macos-26
     timeout-minutes: 150

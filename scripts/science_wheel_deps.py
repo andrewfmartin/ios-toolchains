@@ -165,7 +165,27 @@ def settings(pkg,target,src,env):
                 vals["BLI_SCIPY_NATIVE_FILE"]=str(native)
                 env["CIBW_CONFIG_SETTINGS_IOS"]+=" setup-args=--native-file="+str(native)
                 env["CIBW_XBUILD_TOOLS_IOS"]+=" f2py numpy-config"
-                env["CIBW_CONFIG_SETTINGS_IOS"]+=" setup-args=-D_without-fortran=true setup-args=-Dblas=openblas setup-args=-Dlapack=openblas setup-args=-Duse-ilp64=false setup-args=-Duse-pythran=false"
+                full=env.get("BLI_SCIPY_ENABLE_FORTRAN")=="1"
+                if full:
+                    # Keep the verified LP64 OpenBLAS SDK with C LAPACK.
+                    # SciPy's own Fortran sources are independently enabled.
+                    import shutil
+                    root=pathlib.Path("fortran-sdk",sdk).resolve()
+                    runtime=root/(root/"runtime-relative-path.txt").read_text().strip()
+                    mod=root/"include/flang"
+                    driverroot=d/("flang-"+sdk)
+                    driver=driverroot/"bin/flang"
+                    driver.parent.mkdir(parents=True)
+                    (driverroot/"include").mkdir()
+                    shutil.copy2(pathlib.Path("fortran-host-compiler/bin/flang"),driver)
+                    (driverroot/"include/flang").symlink_to(mod)
+                    libdir=driverroot/"lib/clang/22/lib/ios"
+                    libdir.mkdir(parents=True)
+                    (libdir/"libflang_rt.runtime.a").symlink_to(runtime)
+                    if not runtime.is_file() or not (mod/"iso_c_binding.mod").is_file():
+                        raise RuntimeError("Incomplete target Fortran SDK")
+                    vals.update(BLI_FLANG=str(driver),BLI_FLANG_MODULES=str(mod),BLI_FLANG_RUNTIME=str(runtime))
+                env["CIBW_CONFIG_SETTINGS_IOS"]+=" setup-args=-D_without-fortran="+("false" if full else "true")+" setup-args=-Dblas=openblas setup-args=-Dlapack=openblas setup-args=-Duse-ilp64=false setup-args=-Duse-pythran=false"
         if pkg=="pyarrow":
             # Match the 26.0.1 source to the native build in this same job.
             p=pathlib.Path(".build/science").resolve()/sdk/"arrow26"

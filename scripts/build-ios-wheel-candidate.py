@@ -36,10 +36,12 @@ def download(u,dest):
     p=dest/u["filename"]; p.write_bytes(b); return p
 lock={"package":pkg,"version":version,"requires_dist":data["info"].get("requires_dist"),"source":None,"upstream_wheels":[],"target_python":"3.15.3","target_minimum_ios":"16.0","validation":"candidate only; no runtime tests"}
 (out/"lock.json").write_text(json.dumps(lock,indent=2))
+if pkg=="scipy" and os.environ.get("BLI_SCIPY_ENABLE_FORTRAN")=="1":
+    lock["scipy_mode"]="native Fortran enabled; existing verified OpenBLAS LP64 C LAPACK"
 need=[]
 for target in targets:
     matches=[u for u in data["urls"] if not u.get("yanked") and compatible(u["filename"],target)]
-    if matches:
+    if matches and not (pkg=="scipy" and os.environ.get("BLI_SCIPY_ENABLE_FORTRAN")=="1"):
         u=sorted(matches,key=lambda a:a["filename"])[0]
         p=out/u["filename"]
         if not p.exists(): download(u,out)

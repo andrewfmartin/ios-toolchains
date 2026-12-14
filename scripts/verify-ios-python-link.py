@@ -57,7 +57,38 @@ if "BLI_SCIPY_PKG_CONFIG" in os.environ:
         print(name,"target pkg-config:",output(pc,"--cflags","--libs",name).strip())
     if "-I"+inc not in output(pc,"--cflags","numpy").split():
         raise RuntimeError("pkg-config did not resolve audited target NumPy headers")
-    config+="[binaries]\npkg-config = "+repr(pc)+"\n[properties]\nnumpy-include-dir = "+repr(inc)+"\n"
+    if "BLI_FLANG" in os.environ:
+        import shlex
+        driver=os.environ["BLI_FLANG"]
+        mod=os.environ["BLI_FLANG_MODULES"]
+        runtime=os.environ["BLI_FLANG_RUNTIME"]
+        fargs=["--target="+target,"-isysroot",sysroot,"-I"+mod,"-fintrinsic-modules-path",mod]
+        flibs=["-L"+str(pathlib.Path(runtime).parent),"-lc++"]
+        with tempfile.TemporaryDirectory() as tmp:
+            d=pathlib.Path(tmp)
+            f=d/"probe.f90"; o=d/"probe.o"; c=d/"entry.c"; co=d/"entry.o"; so=d/"probe.dylib"
+            f.write_text("""subroutine probe(x) bind(C)
+use iso_c_binding
+real(c_double), intent(out)::x
+real(c_double), allocatable::a(:)
+real(c_double)::b(1)
+integer::ipiv(1),info
+allocate(a(1)); a=2d0; b=4d0
+call dgesv(1,1,a,1,ipiv,b,1,info)
+x=b(1)
+deallocate(a)
+end subroutine
+""")
+            c.write_text('#include <Python.h>\nextern void probe(double*);\nPyObject *answer(void){double x;probe(&x);return PyFloat_FromDouble(x);}\n')
+            run(driver,*fargs,"-c",str(f),"-o",str(o))
+            run("xcrun","--sdk",sdk,"clang","-target",target,"-isysroot",sysroot,"-I"+str(header),"-c",str(c),"-o",str(co))
+            blas=shlex.split(output(pc,"--libs","openblas"))
+            run("xcrun","--sdk",sdk,"clang++","-target",target,"-isysroot",sysroot,"-dynamiclib",str(co),str(o),*blas,runtime,*flags,"-Wl,-undefined,error","-o",str(so))
+            print("Fortran/OpenBLAS/Python target link verified:",output("xcrun","otool","-L",str(so)))
+        config="[built-in options]\n"+"".join(k+" = "+repr(flags+[runtime,"-lc++"])+"\n" for k in ("c_link_args","cpp_link_args"))+"fortran_args = "+repr(fargs)+"\nfortran_link_args = "+repr(fargs+flags+flibs)+"\n"
+        config+="[binaries]\nfortran = "+repr([driver]+fargs)+"\npkg-config = "+repr(pc)+"\n[properties]\nnumpy-include-dir = "+repr(inc)+"\n"
+    else:
+        config+="[binaries]\npkg-config = "+repr(pc)+"\n[properties]\nnumpy-include-dir = "+repr(inc)+"\n"
     print("SciPy native machine file:",pathlib.Path(os.environ["BLI_SCIPY_NATIVE_FILE"]).read_text())
 machine.write_text(config)
 print("Verified CPython link flags:",machine.read_text())

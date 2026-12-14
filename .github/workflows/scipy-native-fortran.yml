@@ -1,0 +1,70 @@
+name: SciPy with native Fortran and OpenBLAS
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  advanced:
+    name: Fortran-enabled SciPy
+    runs-on: macos-26
+    timeout-minutes: 150
+    permissions:
+      contents: read
+      actions: read
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+      PACKAGE: scipy
+      BLI_SCIPY_ENABLE_FORTRAN: "1"
+      NATIVE: arrow26
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify tools and pinned Python inputs
+        run: |
+          set -euo pipefail
+          xcodebuild -version | grep -Fx 'Xcode 26.4.1'
+          bash -n scripts/build-science-batch.sh
+          command -v pkg-config >/dev/null || brew install pkgconf
+          python3 -m py_compile scripts/patch-arrow26-boost.py scripts/verify-ios-python-link.py
+          python3 scripts/stage-science-deps.py "$PACKAGE"
+          if ! command -v python3.15 >/dev/null; then brew install python@3.15; fi
+          python3.15 -m venv .build/wheel-tool
+          .build/wheel-tool/bin/python -m pip install cibuildwheel==4.3.5 packaging==25.0
+          .build/wheel-tool/bin/python -m py_compile scripts/science_wheel_deps.py scripts/prepare-pyarrow-ios.py
+      - name: Stage the preserved OpenBLAS SDK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          asset=advanced-scipy-16705074516.zip
+          if ! gh release download science-openblas-c-49183275019-r1 --repo "$GITHUB_REPOSITORY" --pattern "$asset"; then
+            rm -f "$asset"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16705074516/zip" > "$asset"
+          fi
+          .build/wheel-tool/bin/python scripts/stage-openblas-artifact.py advanced-scipy-16705074516.zip --stage
+      - name: Stage the verified host Flang and iOS runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download flang-host-22.1.8-49211239707-r1 --repo "$GITHUB_REPOSITORY" --pattern flang-checkpoint-16726461453.zip
+          python3 scripts/stage-flang-checkpoint.py flang-checkpoint-16726461453.zip --stage
+          asset=flang-runtime-16728301299.zip
+          gh release download flang-runtime-ios-49235860309-r1 --repo "$GITHUB_REPOSITORY" --pattern "$asset"
+          python3 scripts/verify-flang-runtime-artifact.py flang-runtime "$asset"
+          mkdir fortran-sdk
+          unzip -q "$asset" -d fortran-sdk
+      - name: Build Fortran-enabled SciPy for CPython 3.15 iOS
+        run: .build/wheel-tool/bin/python scripts/build-ios-wheel-candidate.py scipy
+      - name: Retain separately from restricted SciPy
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scipy-fortran-openblas-c-lapack
+          path: |
+            wheel-candidate/
+            science-report/
+          if-no-files-found: warn
+          retention-days: 30

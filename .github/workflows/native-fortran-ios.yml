@@ -1,0 +1,33 @@
+name: Native Fortran iOS toolchain
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  flang:
+    name: LLVM Flang and native iOS runtime
+    runs-on: macos-26
+    timeout-minutes: 120
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify exact SDK and build tools
+        run: |
+          xcodebuild -version | grep -Fx 'Xcode 26.4.1'
+          command -v cmake
+          command -v ninja
+          df -h .
+          bash -n scripts/build-ios-fortran.sh
+      - name: Build matching Flang runtime and native fixtures
+        run: bash scripts/build-ios-fortran.sh
+      - name: Retain runtime SDK and diagnostic reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flang-ios-runtime-candidate
+          path: fortran-sdk/
+          if-no-files-found: warn
+          retention-days: 30

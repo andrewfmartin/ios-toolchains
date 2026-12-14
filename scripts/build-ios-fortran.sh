@@ -17,6 +17,8 @@ fetch() {
 H="$W/host-build"
 S="$W/src"
 F="$H/bin/flang"
+# Keep this CPU-only interface list in one place, shared by preflight and runtime.
+modules=(__fortran_builtins __fortran_type_info __fortran_ieee_exceptions iso_c_binding iso_fortran_env_impl iso_fortran_env ieee_arithmetic ieee_exceptions ieee_features flang_debug)
 if [ "$phase" != runtime ]; then
 # Build only the native ARM64 host Flang compiler and its required projects
 # from the exact source that supplies the target runtime.
@@ -24,6 +26,24 @@ fetch llvm-project-22.1.8.src.tar.xz 922f1817a0df7b1489272d18134ee0087a8b068828f
 mkdir "$W/src"
 tar -xJf "$W/llvm-project-22.1.8.src.tar.xz" -C "$W/src" --strip-components=1
 rm "$W/llvm-project-22.1.8.src.tar.xz"
+# Reject missing pinned sources, SDKs and changed patch anchors before the
+# expensive compiler bootstrap, rather than discovering them hours later.
+for name in "${modules[@]}"; do
+  test -s "$S/flang/module/$name.f90"
+done
+test -s "$S/flang/include/flang/ISO_Fortran_binding.h"
+test -s "$S/runtimes/CMakeLists.txt"
+grep -F 'add_custom_target(module_files' "$S/flang/tools/f18/CMakeLists.txt"
+grep -F -- 'fintrinsic-modules-path' "$S/clang/include/clang/Options/Options.td"
+python3 - "$S/flang-rt/cmake/modules/AddFlangRT.cmake" <<'PY'
+import pathlib, sys
+anchor = '$<$<COMPILE_LANGUAGE:CXX>:${DARWIN_osx_BUILTIN_MIN_VER_FLAG} -D_POSIX_C_SOURCE=200809>'
+if pathlib.Path(sys.argv[1]).read_text().count(anchor) != 1:
+    raise SystemExit("Pinned Flang-RT Darwin flag anchor changed")
+PY
+for sdk in macosx iphoneos iphonesimulator; do
+  test -d "$(xcrun --sdk "$sdk" --show-sdk-path)"
+done
 H="$W/host-build"
 S="$W/src"
 trap 'rc=$?; echo "ERROR at line $LINENO (exit $rc): $BASH_COMMAND" >&2; df -h . >&2; exit "$rc"' ERR
@@ -57,8 +77,9 @@ cp "$S/llvm/LICENSE.TXT" "$D/licenses/LLVM-LICENSE.TXT"
 mkdir -p "$PWD/fortran-host-compiler/bin"
 cp -L "$F" "$PWD/fortran-host-compiler/bin/flang"
 cp "$S/llvm/LICENSE.TXT" "$PWD/fortran-host-compiler/LICENSE.TXT"
-cp "$D/reports/flang-version.txt" "$PWD/fortran-host-compiler/"
-(cd "$PWD/fortran-host-compiler"; shasum -a 256 bin/flang LICENSE.TXT flang-version.txt > SHA256SUMS)
+cp "$D/reports/flang-version.txt" "$D/reports/host-compiler-dependencies.txt" "$PWD/fortran-host-compiler/"
+printf '%s\n' 'llvm-project-22.1.8.src.tar.xz 922f1817a0df7b1489272d18134ee0087a8b068828f87ac63b9861b1a9965888' > "$PWD/fortran-host-compiler/SOURCE.txt"
+(cd "$PWD/fortran-host-compiler"; shasum -a 256 bin/flang LICENSE.TXT flang-version.txt host-compiler-dependencies.txt SOURCE.txt > SHA256SUMS)
 # Artifact ZIP does not preserve Unix executable permissions; archive the checkpoint.
 tar -czf "$PWD/fortran-host-compiler.tar.gz" -C "$PWD" fortran-host-compiler
 shasum -a 256 fortran-host-compiler.tar.gz > fortran-host-compiler.tar.gz.sha256
@@ -75,9 +96,6 @@ trap 'rc=$?; echo "ERROR at line $LINENO (exit $rc): $BASH_COMMAND" >&2; df -h .
 # Build the exact upstream module target once for the native host.
 cmake --build "$H" --target module_files --parallel 3
 test -s "$H/include/flang/iso_c_binding.mod"
-# Explicit CPU module subset in upstream dependency order. No CUDA/PPC or
-# OpenMP interfaces are fabricated; OpenMP has its own preserved SDK.
-modules=(__fortran_builtins __fortran_type_info __fortran_ieee_exceptions iso_c_binding iso_fortran_env_impl iso_fortran_env ieee_arithmetic ieee_exceptions ieee_features flang_debug)
 # The pinned upstream runtime adds a macOS 10.7 minimum even on iOS.
 # Use the explicit CMake SDK and target deployment flags instead.
 python3 - "$S/flang-rt/cmake/modules/AddFlangRT.cmake" <<'PY'
@@ -193,7 +211,7 @@ for sdk in macosx iphoneos iphonesimulator; do
     -DCMAKE_C_COMPILER_TARGET="$triple" -DCMAKE_CXX_COMPILER_TARGET="$triple" \
     -DCMAKE_Fortran_COMPILER_TARGET="$triple" \
     "-DCMAKE_Fortran_FLAGS=--target=$triple -isysroot $sysroot -I$moddir -fintrinsic-modules-path $moddir" \
-    -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF \
+    -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF \
     -DFLANG_RT_INCLUDE_TESTS=OFF -DFLANG_RT_ENABLE_STATIC=ON -DFLANG_RT_ENABLE_SHARED=OFF \
     -DFLANG_RT_LIBC_PROVIDER=system -DFLANG_RT_LIBCXX_PROVIDER=system \
     -DFLANG_RT_INCLUDE_CUF=OFF -DFLANG_RT_EXPERIMENTAL_OFFLOAD_SUPPORT= -DFLANG_RUNTIME_F128_MATH_LIB= \
@@ -230,6 +248,10 @@ for sdk in macosx iphoneos iphonesimulator; do
   printf '%s\n' "$rel" > "$prefix/runtime-relative-path.txt"
   printf '%s\n' "$triple" > "$prefix/target.txt"
   cp "$W/$sdk-test/fixture.o" "$prefix/fixture.o"
+  # Independently verify and mark each completed target even if the next
+  # target fails; the workflow always retains the runtime output tree.
+  (cd "$prefix"; find . -type f ! -name SHA256SUMS -print0 | xargs -0 shasum -a 256 > SHA256SUMS; shasum -a 256 -c SHA256SUMS)
+  printf '%s\n' "$triple compiled and linked successfully (not executed)" > "$D/reports/$sdk-validated.txt"
 done
 cat > "$D/VALIDATION.txt" <<'EOF'
 LLVM Flang 22.1.8 built from checksum-pinned source, ARM64 host backend only.

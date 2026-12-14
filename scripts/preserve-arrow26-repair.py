@@ -51,7 +51,7 @@ def main():
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         if existing.returncode != 0:
             subprocess.run(["gh", "release", "create", tag, str(asset), str(sums), str(provenance),
-                            "--repo", repo, "--target", receipt["head_sha"], "--prerelease",
+                            "--repo", repo, "--target", "main", "--prerelease",
                             "--title", f"Arrow 26 {sdk} strict-link repair evidence",
                             "--notes", f"Exact artifact {receipt['artifact_id']} from successful run {receipt['run_id']}. "
                                        "Native strict link only; PyArrow, app packaging, and runtime tests pending."], check=True)

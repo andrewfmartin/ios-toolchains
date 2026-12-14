@@ -78,11 +78,13 @@ cmake -S "$W/src" -B "$W/build" -G Ninja \
 python3 - "$W/build/compile_commands.json" "$driver" <<'PY'
 import json,pathlib,sys
 entries=json.loads(pathlib.Path(sys.argv[1]).read_text())
-wanted={"dgesv.f","dsyev.f"}
+wanted={"dsyev.f","dgesvd.f","zheev.f"}
 found={pathlib.Path(e["file"]).name.lower() for e in entries if sys.argv[2] in e.get("command","")}
 if not wanted <= found:
     raise RuntimeError("Original LAPACK Fortran sources not configured: "+str(wanted-found))
-print("Confirmed Flang compilation of original dgesv.f and dsyev.f")
+if not any(pathlib.Path(e["file"]).name.lower()=="dgesv.c" for e in entries):
+    raise RuntimeError("Missing upstream optimized DGESV implementation")
+print("Confirmed original Fortran DSYEV, DGESVD, ZHEEV and upstream optimized DGESV")
 PY
 cp "$W/build/CMakeCache.txt" "$R/CMakeCache.txt"
 cmake --build "$W/build" --parallel 4
@@ -92,23 +94,12 @@ test -s "$lib"
 xcrun lipo "$lib" -verify_arch arm64
 xcrun ar -t "$lib" > "$R/archive-members.txt"
 xcrun nm -u "$lib" > "$R/undefined-symbols.txt"
+xcrun nm -gU "$lib" > "$R/defined-symbols.txt"
+for routine in dgesv dsyev dgesvd zheev zgesv dgemm; do
+  grep -Eq "[[:space:]]T[[:space:]]_${routine}_$" "$R/defined-symbols.txt"
+done
 # Real LAPACK numerical fixture, including eigenvalues and solve.
-cat > "$W/lapack-probe.f90" <<'EOF'
-program lapack_probe
-  use, intrinsic :: iso_c_binding
-  implicit none
-  real(c_double) :: a(2,2), b(2,1), w(2), work(64)
-  integer :: info, ipiv(2)
-  a=reshape([3.0_c_double,1.0_c_double,1.0_c_double,2.0_c_double],[2,2])
-  b(:,1)=[9.0_c_double,8.0_c_double]
-  call dgesv(2,1,a,2,ipiv,b,2,info)
-  if (info/=0 .or. maxval(abs(b(:,1)-[2.0_c_double,3.0_c_double]))>1e-10_c_double) stop 1
-  a=reshape([2.0_c_double,1.0_c_double,1.0_c_double,2.0_c_double],[2,2])
-  call dsyev('V','U',2,a,2,w,work,64,info)
-  if (info/=0 .or. maxval(abs(w-[1.0_c_double,3.0_c_double]))>1e-10_c_double) stop 2
-  print *, 'Original Fortran LAPACK DGESV and DSYEV passed'
-end program
-EOF
+cp scripts/lapack-backend-probe.f90 "$W/lapack-probe.f90"
 "$driver" --target="$triple" -isysroot "$sysroot" -I"$mod" -fintrinsic-modules-path "$mod" -c "$W/lapack-probe.f90" -o "$W/lapack-probe.o"
 # Flang emits the program entry through its runtime; use explicit runtime
 # and Apple's target linker, as in the validated Flang SDK.

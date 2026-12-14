@@ -7,4 +7,4 @@ xcrun simctl boot "$udid" || true
 trap 'xcrun simctl shutdown "$udid" || true' EXIT
 xcrun simctl bootstatus "$udid" -b
 xcrun simctl spawn "$udid" "$PWD/openblas-fortran-sdk/iphonesimulator/lapack-probe" | tee "$R/simulator-execution.txt"
-grep -F 'Original Fortran LAPACK DGESV and DSYEV passed' "$R/simulator-execution.txt"
+grep -F 'DGESV DSYEV DGESVD ZGESV DGEMM numerical fixtures passed' "$R/simulator-execution.txt"

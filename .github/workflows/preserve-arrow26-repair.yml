@@ -1,0 +1,45 @@
+name: Preserve exact successful Arrow 26 repair (Linux only)
+on:
+  workflow_dispatch:
+    inputs:
+      sdk:
+        description: Target of successful strict-link repair
+        type: choice
+        options:
+          - iphoneos
+          - iphonesimulator
+        default: iphoneos
+        required: true
+      artifact_id:
+        description: Successful repair artifact ID
+        type: string
+        default: '16800202714'
+        required: true
+      sha256:
+        description: Exact outer ZIP SHA-256
+        type: string
+        default: '45b04249e1287c9531858de0debe340a30a00f89fb70db95d6c316552c3ba326'
+        required: true
+permissions:
+  actions: read
+  contents: read
+jobs:
+  preserve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Revalidate original and corrected archive, publish exact ZIP without overwrite
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SDK: ${{ inputs.sdk }}
+          ARROW_DEVICE_ARTIFACT: ${{ inputs.artifact_id }}
+          ARROW_DEVICE_SHA256: ${{ inputs.sha256 }}
+          ARROW_SIMULATOR_ARTIFACT: ${{ inputs.artifact_id }}
+          ARROW_SIMULATOR_SHA256: ${{ inputs.sha256 }}
+        run: python3 scripts/preserve-arrow26-repair.py "$TARGET_SDK"

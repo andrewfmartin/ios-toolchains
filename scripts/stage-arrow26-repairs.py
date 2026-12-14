@@ -60,6 +60,8 @@ def validate(original,path,sdk,platform,platform_name):
         require(report["sdk"]==sdk and report["original_sha256"]==sha(original) and
                 report["output_sha256"]==sha(repaired) and result["errors"]==0,"Repair evidence disagrees")
         require(z.read(prefix+"validation.txt").decode().strip()=="Strict force-loaded Arrow link succeeded. Runtime and Python binding tests pending.","Missing strict link success receipt")
+        require("dynamically looked up" not in z.read(prefix+"strict-link-undefined.txt").decode().lower(),
+                "Unexpected dynamic lookup in strict-link receipt")
         platform_text=z.read(prefix+"strict-link-platform.txt").decode()
         require(re.search(r"(?m)^\s*platform\s+"+platform_name+r"\s*$",platform_text) and
                 re.search(r"(?m)^\s*minos\s+16\.0(?:\.0)?\s*$",platform_text),"Wrong strict link platform/minimum")

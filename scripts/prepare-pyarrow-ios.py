@@ -26,4 +26,19 @@ for name,value in vals.items():
     if '"' in value or "\n" in value: raise RuntimeError("Unexpected CMake value")
 path=pathlib.Path(os.environ["BLI_ARROW_TOOLCHAIN"])
 path.write_text("\n".join('set('+name+' "'+value+'" CACHE STRING "iOS cross build" FORCE)' for name,value in vals.items())+"\n")
+# CMake platform defaults can append dynamic_lookup after target options.
+# Override the platform rule at the end of language initialization.
+rules=path.with_suffix(".rules.cmake")
+rules.write_text("""if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+  set(CMAKE_C_CREATE_SHARED_LIBRARY_FORBIDDEN_FLAGS "")
+  foreach(lang C CXX)
+    set(CMAKE_SHARED_LIBRARY_CREATE_${lang}_FLAGS "-dynamiclib")
+    set(CMAKE_SHARED_LIBRARY_LINK_${lang}_FLAGS "")
+    set(CMAKE_SHARED_MODULE_CREATE_${lang}_FLAGS "-bundle")
+    set(CMAKE_SHARED_MODULE_LINK_${lang}_FLAGS "")
+  endforeach()
+endif()
+""")
+with path.open("a") as f:
+    f.write('set(CMAKE_USER_MAKE_RULES_OVERRIDE "'+str(rules)+'" CACHE FILEPATH "iOS strict rules" FORCE)\n')
 print(path.read_text())

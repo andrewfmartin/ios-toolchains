@@ -30,6 +30,10 @@ for mode in diagnostics acceptance; do
   if [[ "$mode" == acceptance ]]; then objects+=("$d/duckdb_query.o"); fi
   xcrun --sdk macosx clang++ -target arm64-apple-macos26.0 -isysroot "$root" "${objects[@]}" "$d/libduckdb.a" -Wl,-fatal_warnings -Wl,-map,"$output/$mode.map" -o "$d/$mode"
 done
+# Inspect the preserved archive without changing its contents.
+xcrun nm -g "$d/libduckdb.a" > "$output/archive-symbols.txt"
+grep -iE 'core.?functions|extensionloader|loadextension' "$output/archive-symbols.txt" > "$output/extension-symbols.txt" || true
+xcrun ar -t "$d/libduckdb.a" > "$output/archive-members.txt"
 failed=0
 for mode in raw config secure adapter; do
   echo "=== $mode ==="

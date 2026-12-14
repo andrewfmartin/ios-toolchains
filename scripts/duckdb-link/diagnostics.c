@@ -46,9 +46,16 @@ int main(int argc,char **argv) {
     fprintf(stderr,"open OK\n");
     if(duckdb_connect(db,&con)!=DuckDBSuccess){fprintf(stderr,"connect failed\n");goto done;}
     fprintf(stderr,"connect OK\n");
-    if(query(con,"SELECT 1",1,1)||query(con,"SELECT 1+1",2,1)||
-       query(con,"SELECT * FROM range(10)",0,10)||
-       query(con,"SELECT sum(i)::BIGINT FROM range(1,101) t(i)",5050,1)) goto done;
+    int failed=0;
+    failed|=query(con,"SELECT 1",1,1);
+    failed|=query(con,"SELECT 1+1",2,1);
+    failed|=query(con,"SELECT * FROM range(10)",0,10);
+    failed|=query(con,"SELECT sum(i)::BIGINT FROM range(1,101) t(i)",5050,1);
+    failed|=query(con,"SELECT count(*) FROM range(10)",10,1);
+    failed|=query(con,"SELECT abs(-42)",42,1);
+    failed|=query(con,"SELECT max(i) FROM range(10) t(i)",9,1);
+    failed|=query(con,"SELECT count(*) FROM duckdb_extensions() WHERE extension_name='core_functions' AND loaded",1,1);
+    if(failed) goto done;
     for(int i=0;i<10;i++) if(query(con,"SELECT 42",42,1)) goto done;
     if(duckdb_connect(db,&other)!=DuckDBSuccess) goto done;
     if(query(other,"SELECT 7",7,1)||query(con,"SELECT 8",8,1)) goto done;

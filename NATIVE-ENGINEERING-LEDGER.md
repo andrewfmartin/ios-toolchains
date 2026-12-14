@@ -41,3 +41,8 @@ Maintain this ledger at each workflow review. Record new run IDs and artifacts; 
 - PyArrow 49392172568 Linux preflight and macOS staging passed; binding build running.
 - DuckDB diagnostics 49389643019 queued, no timeout confirmed.
 - Second-pass native reference review added: exact install names, loader-relative paths, ambiguous and missing candidates. Final app provider resolution and SDK symbol checks still mandatory.
+
+## 21:15 UTC public-only corrective pass
+- PyArrow 49392172568 failed both targets on deprecated dynamic lookup with fatal warnings; candidate CMake platform rule override and explicit undefined error added. Effective command and deployment minimum still need verification.
+- DuckDB 49393376515 raw/secure/adapter fail missing core_functions; added archive symbol/member evidence and independent SQL probes. No security relaxation or SDK rebuild.
+- Private Actions and IPA remain on hold; public verification only.

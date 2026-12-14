@@ -21,7 +21,7 @@ def patch_cmakelists(text):
       target_link_options(arrow_python PRIVATE "LINKER:-force_load,${_bli_archive}")
     endforeach()
     target_include_directories(arrow_python PUBLIC "${_bli_arrow_prefix}/include")
-    target_link_options(arrow_python PRIVATE "LINKER:-fatal_warnings")
+    target_link_options(arrow_python PRIVATE "LINKER:-fatal_warnings" "LINKER:-undefined,error")
     target_link_libraries(arrow_python PRIVATE "-framework CoreFoundation" "-lm")
   else()
     target_link_libraries(arrow_python PRIVATE ${PYARROW_CPP_LINK_LIBS})
@@ -36,7 +36,7 @@ if(ARROW_BUILD_SHARED)
     old="  target_link_libraries(${module_name} PRIVATE ${LINK_LIBS})"
     return replace_once(text,old,old+r'''
   if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
-    target_link_options(${module_name} PRIVATE "LINKER:-fatal_warnings")
+    target_link_options(${module_name} PRIVATE "LINKER:-fatal_warnings" "LINKER:-undefined,error")
   endif()''')
 
 def patch_module(text):

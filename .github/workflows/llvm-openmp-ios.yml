@@ -1,0 +1,51 @@
+name: Minimal LLVM OpenMP runtime and Nanoarrow preservation
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  openmp:
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build compact static OpenMP runtime and test
+        run: |
+          xcodebuild -version | grep -Fx 'Xcode 26.4.1'
+          bash -n scripts/build-ios-openmp.sh
+          bash scripts/build-ios-openmp.sh
+      - name: Preserve validated OpenMP runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ditto -c -k --keepParent openmp-sdk openmp-ios-arm64.zip
+          shasum -a 256 openmp-ios-arm64.zip > SHA256SUMS
+          gh release create "llvm-openmp-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" openmp-ios-arm64.zip SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "LLVM OpenMP static iOS SDK" --notes "Host execution and target cross-link verification only."
+      - name: Retain diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: openmp-ios-sdk
+          path: openmp-sdk/
+  nanoarrow:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Preserve exact successful Nanoarrow artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16704712706/zip" > nanoarrow.zip
+          echo "0356c8b80869eb05bf12e22114e7e11e8e16a1cf16e2d93fa2dbac0a38758362  nanoarrow.zip" | sha256sum -c -
+          unzip -tq nanoarrow.zip
+          sha256sum nanoarrow.zip > SHA256SUMS
+          gh release create science-nanoarrow-49183275019-r1 nanoarrow.zip SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Nanoarrow 0.9.0 iOS Python wheel candidates" --notes "Exact successful artifact from advanced run 49183275019; device and simulator binary audits passed; no execution."

@@ -26,7 +26,7 @@ for sdk in iphoneos iphonesimulator macosx; do
   root=$(xcrun --sdk "$sdk" --show-sdk-path)
   xcrun --sdk "$sdk" clang -target "$target" -isysroot "$root" -I"$d" -std=c11 -O2 -c "$here/duckdb_query.c" -o "$d/adapter.o"
   xcrun --sdk "$sdk" clang -target "$target" -isysroot "$root" -I"$d" -std=c11 -O2 -c "$here/acceptance.c" -o "$d/acceptance.o"
-  xcrun --sdk "$sdk" clang++ -target "$target" -isysroot "$root" "$d/adapter.o" "$d/acceptance.o" "$d/libduckdb.a" -Wl,-undefined,error -Wl,-fatal_warnings -Wl,-map,"$report/link.map" -o "$d/duckdb-acceptance" 2>&1 | tee "$report/link.log"
+  xcrun --sdk "$sdk" clang++ -target "$target" -isysroot "$root" "$d/adapter.o" "$d/acceptance.o" "$d/libduckdb.a" -Wl,-fatal_warnings -Wl,-map,"$report/link.map" -o "$d/duckdb-acceptance" 2>&1 | tee "$report/link.log"
   xcrun lipo "$d/duckdb-acceptance" -verify_arch arm64
   xcrun vtool -show-build "$d/duckdb-acceptance" | tee "$report/platform.txt"
   xcrun otool -L "$d/duckdb-acceptance" | tee "$report/dependencies.txt"

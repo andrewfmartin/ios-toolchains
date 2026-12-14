@@ -9,8 +9,13 @@ on:
           - iphoneos
           - iphonesimulator
         default: iphoneos
+      reuse_device_candidate:
+        description: Reuse verified iPhone archive from run 49367999545 (link only)
+        type: boolean
+        default: false
 permissions:
   contents: read
+  actions: read
 jobs:
   preflight:
     runs-on: ubuntu-latest
@@ -30,6 +35,16 @@ jobs:
           bash -n scripts/repair-arrow26-dependencies.sh
           python3 -m py_compile scripts/repair-arrow26-bundled.py scripts/verify-ios-static-archives.py scripts/patch-arrow26-deployment.py
           python3 scripts/repair-arrow26-bundled.py ".build/science/$TARGET_SDK/arrow26/lib/libarrow_bundled_dependencies.a" --sdk "$TARGET_SDK" --report arrow-preflight.json
+      - name: Revalidate preserved iPhone candidate before Mac allocation
+        if: ${{ inputs.reuse_device_candidate }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SDK: ${{ inputs.sdk }}
+        run: |
+          set -euo pipefail
+          test "$TARGET_SDK" = iphoneos
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16799290106/zip" > recovered-device.zip
+          python3 scripts/recover-arrow26-device.py recovered-device.zip
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -56,7 +71,19 @@ jobs:
           python3 scripts/stage-advanced-artifact.py arrow26 arrow26-native-16709307668.zip --stage
           bash -n scripts/repair-arrow26-dependencies.sh
           python3 -m py_compile scripts/repair-arrow26-bundled.py scripts/verify-ios-static-archives.py
+      - name: Restore and link verified device candidate without recompilation
+        if: ${{ inputs.reuse_device_candidate }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SDK: ${{ inputs.sdk }}
+        run: |
+          set -euo pipefail
+          test "$TARGET_SDK" = iphoneos
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16799290106/zip" > recovered-device.zip
+          python3 scripts/recover-arrow26-device.py recovered-device.zip
+          bash scripts/link-arrow26-repair.sh iphoneos
       - name: Rebuild just four dependency archives and run strict native link
+        if: ${{ !inputs.reuse_device_candidate }}
         env:
           TARGET_SDK: ${{ inputs.sdk }}
         run: bash scripts/repair-arrow26-dependencies.sh "$TARGET_SDK"

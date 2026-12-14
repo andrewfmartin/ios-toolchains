@@ -33,15 +33,4 @@ python3 scripts/repair-arrow26-bundled.py "$old/lib/libarrow_bundled_dependencie
   "$b/zlib_ep/src/zlib_ep-install/lib/libz.a" \
   "$b/snappy_ep/src/snappy_ep-install/lib/libsnappy.a"
 python3 scripts/verify-ios-static-archives.py "$out" --sdk "$sdk" --report "$out/target-audit.json"
-# Force all archive members into a temporary strict dylib link, so missing
-# dependency exports and incompatible deployment warnings cannot hide.
-target=arm64-apple-ios16.0
-if [ "$sdk" = iphonesimulator ]; then target="$target-simulator"; fi
-libs=()
-for lib in libarrow.a libarrow_compute.a libarrow_acero.a libarrow_dataset.a libparquet.a; do
-  libs+=("-Wl,-force_load,$old/lib/$lib")
-done
-xcrun --sdk "$sdk" clang++ -target "$target" -isysroot "$root" -dynamiclib "${libs[@]}" "-Wl,-force_load,$out/libarrow_bundled_dependencies.a" -Wl,-undefined,error -Wl,-fatal_warnings -framework CoreFoundation -lm -o "$w/$sdk-arrow-strict.dylib" 2>&1 | tee "$out/strict-link.txt"
-xcrun vtool -show-build "$w/$sdk-arrow-strict.dylib" | tee "$out/strict-link-platform.txt"
-xcrun otool -L "$w/$sdk-arrow-strict.dylib" | tee "$out/strict-link-deps.txt"
-echo "Strict force-loaded Arrow link succeeded. Runtime and Python binding tests pending." | tee "$out/validation.txt"
+bash scripts/link-arrow26-repair.sh "$sdk"

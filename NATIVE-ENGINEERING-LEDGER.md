@@ -28,3 +28,6 @@ Maintain this ledger at each workflow review. Record new run IDs and artifacts; 
 - Simulator Arrow repair run 49384589171: both jobs passed. Artifact 16809450484, SHA256 156bbb747664c1a0e35bf8685f5132cdc1325b28966269943dca5848c2180c1e. Permanent preservation pending; do not rebuild.
 - Linux Mach-O inventory self-tests run 49390052181 passed. Scope remains inventory only.
 - DuckDB diagnostics 49389643019 queued. PyArrow remains pending both-target preservation and source preflight.
+
+## Wheelhouse reference audit
+- P0: audit both preserved 35-package archives for RECORD integrity, exact installed path collisions, native reference candidates and metadata identity. Final framework layout, linker inputs, symbols, import execution and external providers remain outstanding. New Linux workflow wheelhouse-reference-audit.yml.

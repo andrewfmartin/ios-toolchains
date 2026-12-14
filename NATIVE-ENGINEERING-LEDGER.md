@@ -60,3 +60,7 @@ Maintain this ledger at each workflow review. Record new run IDs and artifacts; 
 - Added target-only scientific fixtures for numerical solve/FFT/sparse/integration, NetCDF-to-HDF5 readback, offline PROJ/GDAL transform and GEOS, Arrow Parquet roundtrip.
 - Added target terminal alias, genuine Node, Lua and repeated invocation fixtures. Linux workflow validates syntax and rejects desktop science execution; actual target execution remains mandatory.
 - Shared-state concurrency, backend selection, WASM/LLVM routing, cancellation, archive closure and full offline resource inventory remain open.
+
+## 21:26 UTC workflow reconciliation
+- PyArrow 49394888606 failed both targets: effective link still contains dynamic_lookup and explicit undefined error is also deprecated. Removed explicit error flag; dynamic lookup source remains unresolved. Do not rerun until effective configuration is fixed.
+- Provider contracts 49396291673, historical reconciliation 49396270229, fixture validation 49396592741 and inventory tests 49396044503 passed their limited scopes. SDK provider 49396240300 and DuckDB 49394916177 queued.

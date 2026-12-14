@@ -14,6 +14,31 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - kind: openblas-fortran-device
+            id: 16730504747
+            tag: science-openblas-fortran-iphoneos-49245621440-r1
+            asset: openblas-fortran-device.zip
+            notes: "Exact openblas iphoneos artifact 16730504747. Target link passed; simulator execution verified only for simulator artifacts. No physical-device execution."
+          - kind: openblas-fortran-sim
+            id: 16730379935
+            tag: science-openblas-fortran-iphonesimulator-49245621440-r1
+            asset: openblas-fortran-sim.zip
+            notes: "Exact openblas iphonesimulator artifact 16730379935. Target link passed; simulator execution verified only for simulator artifacts. No physical-device execution."
+          - kind: reference-lapack-device
+            id: 16731267240
+            tag: science-reference-lapack-iphoneos-49245661405-r1
+            asset: reference-lapack-device.zip
+            notes: "Exact reference iphoneos artifact 16731267240. Target link passed; simulator execution verified only for simulator artifacts. No physical-device execution."
+          - kind: accelerate-device
+            id: 16728354923
+            tag: science-accelerate-iphoneos-49241110213-r1
+            asset: accelerate-device-16728354923.zip
+            notes: "Exact accelerate iphoneos artifact 16728354923. Target link passed; simulator execution verified only for simulator artifacts. No physical-device execution."
+          - kind: accelerate-sim
+            id: 16730007557
+            tag: science-accelerate-iphonesimulator-49241110213-r1
+            asset: accelerate-sim-16730007557.zip
+            notes: "Exact accelerate iphonesimulator artifact 16730007557. Target link passed; simulator execution verified only for simulator artifacts. No physical-device execution."
           - kind: flang-runtime
             id: 16728301299
             tag: flang-runtime-ios-49235860309-r1
@@ -54,7 +79,7 @@ jobs:
         run: |
           set -euo pipefail
           verifier=scripts/stage-advanced-artifact.py
-          case "$KIND" in flang-*) verifier=scripts/verify-flang-runtime-artifact.py;; esac
+          case "$KIND" in flang-*) verifier=scripts/verify-flang-runtime-artifact.py;; openblas-fortran-*|reference-lapack-*|accelerate-*) verifier=scripts/verify-numerical-backend.py;; esac
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$ASSET"
             python3 "$verifier" "$KIND" "$ASSET"

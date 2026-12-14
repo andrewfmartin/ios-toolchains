@@ -120,7 +120,7 @@ def settings(pkg,target,src,env):
             env["PATH"]=str(toolbin)+os.pathsep+env["PATH"]
             env["CIBW_XBUILD_TOOLS_IOS"]="cmake ninja pkg-config meson cython cython3 cythonize"
             if pkg=="scipy":
-                # Use actual C-translated LAPACK, not the newer Accelerate
+                # Use the selected verified OpenBLAS SDK, not the newer Accelerate
                 # ABI whose minimum iOS version may exceed 16.
                 blas=pathlib.Path(".build/science").resolve()/sdk/"openblas"
                 lib=blas/"lib/libopenblas.a"
@@ -128,10 +128,16 @@ def settings(pkg,target,src,env):
                 pc=d/("scipy-pc-"+sdk);pc.mkdir(exist_ok=True)
                 pybind=host/"pybind11/include"
                 if not (pybind/"pybind11/pybind11.h").is_file(): raise RuntimeError("Missing pybind11 headers")
+                blaslibs=str(lib)+" -lm"
+                if env.get("BLI_SCIPY_ENABLE_FORTRAN")=="1":
+                    froot=pathlib.Path("fortran-sdk",sdk).resolve()
+                    fruntime=froot/(froot/"runtime-relative-path.txt").read_text().strip()
+                    if not fruntime.is_file(): raise RuntimeError("Missing target Flang runtime")
+                    blaslibs+=" "+str(fruntime)+" -lc++"
                 for name,ver,flags,libs in (
                     ("numpy","2.5.5","-I"+str(inc),""),
                     ("pybind11","3.0","-I"+str(pybind),""),
-                    ("openblas","0.3.34","-I"+str(blas/"include/openblas")+" -I"+str(blas/"include"),str(lib)+" -lm")):
+                    ("openblas","0.3.34","-I"+str(blas/"include/openblas")+" -I"+str(blas/"include"),blaslibs)):
                     if name=="pybind11":
                         ver=subprocess.check_output([sys.executable,"-c","import sys; sys.path.insert(0,"+repr(str(host))+"); import pybind11; print(pybind11.__version__)"],text=True).strip()
                     (pc/(name+".pc")).write_text("Name: "+name+"\nDescription: verified build input\nVersion: "+ver+"\nCflags: "+flags+"\nLibs: "+libs+"\n")
@@ -167,7 +173,7 @@ def settings(pkg,target,src,env):
                 env["CIBW_XBUILD_TOOLS_IOS"]+=" f2py numpy-config"
                 full=env.get("BLI_SCIPY_ENABLE_FORTRAN")=="1"
                 if full:
-                    # Keep the verified LP64 OpenBLAS SDK with C LAPACK.
+                    # Use the verified LP64 OpenBLAS SDK with Fortran LAPACK.
                     # SciPy's own Fortran sources are independently enabled.
                     import shutil
                     root=pathlib.Path("fortran-sdk",sdk).resolve()

@@ -37,7 +37,7 @@ def download(u,dest):
 lock={"package":pkg,"version":version,"requires_dist":data["info"].get("requires_dist"),"source":None,"upstream_wheels":[],"target_python":"3.15.3","target_minimum_ios":"16.0","validation":"candidate only; no runtime tests"}
 (out/"lock.json").write_text(json.dumps(lock,indent=2))
 if pkg=="scipy" and os.environ.get("BLI_SCIPY_ENABLE_FORTRAN")=="1":
-    lock["scipy_mode"]="native Fortran enabled; existing verified OpenBLAS LP64 C LAPACK"
+    lock["scipy_mode"]="native Fortran enabled; verified OpenBLAS LP64 original Fortran LAPACK"
 need=[]
 for target in targets:
     matches=[u for u in data["urls"] if not u.get("yanked") and compatible(u["filename"],target)]

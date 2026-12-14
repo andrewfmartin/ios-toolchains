@@ -33,17 +33,21 @@ jobs:
           python3.15 -m venv .build/wheel-tool
           .build/wheel-tool/bin/python -m pip install cibuildwheel==4.3.5 packaging==25.0
           .build/wheel-tool/bin/python -m py_compile scripts/science_wheel_deps.py scripts/prepare-pyarrow-ios.py
-      - name: Stage the preserved OpenBLAS SDK
+      - name: Stage successful original-Fortran OpenBLAS SDKs
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          asset=advanced-scipy-16705074516.zip
-          if ! gh release download science-openblas-c-49183275019-r1 --repo "$GITHUB_REPOSITORY" --pattern "$asset"; then
-            rm -f "$asset"
-            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16705074516/zip" > "$asset"
-          fi
-          .build/wheel-tool/bin/python scripts/stage-openblas-artifact.py advanced-scipy-16705074516.zip --stage
+          fetch_sdk() {
+            kind="$1"; tag="$2"; asset="$3"; id="$4"
+            if ! gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$asset"; then
+              rm -f "$asset"
+              gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$asset"
+            fi
+            python3 scripts/verify-numerical-backend.py "$kind" "$asset" --stage
+          }
+          fetch_sdk openblas-fortran-device science-openblas-fortran-iphoneos-49245621440-r1 openblas-fortran-device.zip 16730504747
+          fetch_sdk openblas-fortran-sim science-openblas-fortran-iphonesimulator-49245621440-r1 openblas-fortran-sim.zip 16730379935
       - name: Stage the verified host Flang and iOS runtime
         env:
           GH_TOKEN: ${{ github.token }}
@@ -62,7 +66,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: scipy-fortran-openblas-c-lapack
+          name: scipy-fortran-openblas-fortran-lapack
           path: |
             wheel-candidate/
             science-report/

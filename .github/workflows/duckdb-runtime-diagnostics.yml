@@ -1,0 +1,34 @@
+name: DuckDB runtime diagnostics (preserved SDK, no IPA)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  link:
+    runs-on: macos-26
+    timeout-minutes: 15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Confirm toolchain and retrieve pinned SDK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          xcodebuild -version | grep -Fx 'Xcode 26.4.1'
+          bash -n scripts/duckdb-link/runtime-diagnostics.sh
+          gh release download science-duckdb-49161169659-1 --repo "$GITHUB_REPOSITORY" --pattern duckdb-ios-arm64.zip
+          echo 'b835e923717183c6bb6c6f537de8720e384fb9c76ebadd525ba846631788e0e1  duckdb-ios-arm64.zip' | shasum -a 256 -c -
+      - name: Isolate raw API, configuration and adapter
+        run: bash scripts/duckdb-link/runtime-diagnostics.sh duckdb-ios-arm64.zip duckdb-runtime-report
+      - name: Retain link maps and acceptance receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: duckdb-runtime-diagnostics
+          path: duckdb-runtime-report/
+          if-no-files-found: warn
+          retention-days: 30

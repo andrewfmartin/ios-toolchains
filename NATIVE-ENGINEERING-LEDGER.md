@@ -1,0 +1,21 @@
+# Native integration engineering ledger
+Updated 2026-12-14 20:49 UTC. Evidence is scoped; a link pass is not runtime acceptance. Do not rebuild preserved SDKs without a demonstrated defect. Release tags target main; source SHAs belong in provenance.
+
+| Priority | Work item | State / evidence | Next gate |
+|---|---|---|---|
+| P0 | Device Arrow | Preserved and verified twice, release science-arrow26-repair-iphoneos-49371537551-r1 | Reuse exact ZIP, never rebuild unnecessarily |
+| P0 | Simulator Arrow | Run 49384589171 preflight passed, repair queued at last check | Strict link, preserve release |
+| P0 | DuckDB | Run 49387803524 all three ARM64 links passed; host fixture exit 3; earlier job cancelled | Raw API/config/adapter diagnostics, then iOS runtime |
+| P0 | PyArrow | Corrected both-target build blocked | Source preflight, shared Arrow provider, import and IO |
+| P0 | Python routing | Private candidate 8fa22e630d165991fcc528b7ae666693ab58f883; no native acceptance | Canonical resolver, persistent lifecycle, worker registration, aliases, concurrency, cancellation |
+| P0 | Node routing | JSC substitution removed in candidate, genuine provider unverified | Node identity, streams, shebang, cancellation |
+| P0 | Terminal/Herdr | UTF8 and argv fixes candidate only | env -S, resolver parity, pane isolation, worker ownership |
+| P0 | Dependency closure | Not yet implemented | Mach-O platform, ABI, symbols, rpaths, signatures, resources |
+| P1 | NumPy/SciPy | Fortran run 49318620921; packaging 49329736377 passed | Preserve numerical backends, import and numerical tests |
+| P1 | Unified wheelhouse | Assembly 49331186174 passed (35 packages) | Integrated imports, dependency graph, provenance |
+| P1 | HDF5/NetCDF | Runtime closure unverified | Shared state and serialization |
+| P1 | GDAL/PROJ/GEOS | Runtime closure unverified | ABI, exports, offline data resources |
+| P1 | Lua/WASM/LLVM | Routing and integration not accepted | Provider identity, repeated execution, errors and cancellation |
+| P0 | Device acceptance / IPA | HOLD | All required gates, large files, signed packaging and device tests |
+
+Maintain this ledger at each workflow review. Record new run IDs and artifacts; never delete unresolved entries or mark a gate passed based solely on a build. This is an initial ledger, not an exhaustive audit of every historical run.

@@ -1,0 +1,49 @@
+name: Preserve advanced scientific SDKs and wheels
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preserve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - kind: scipy
+            id: 16707988618
+            tag: science-scipy-49191003387-r1
+            asset: scipy-success-16707988618.zip
+            notes: "SciPy 1.18.1 restricted Fortran-free device and simulator wheels from run 49191003387, commit 8ae0e56; binary audit passed, no physical-device execution."
+          - kind: arrow26
+            id: 16709307668
+            tag: science-arrow26-49190344902-r1
+            asset: arrow26-native-16709307668.zip
+            notes: "Arrow 26.0.1 native SDK from run 49190344902, commit 60a33b2; host and target fixture validation passed. No PyArrow wheels."
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and publish exact successful artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KIND: ${{ matrix.kind }}
+          ID: ${{ matrix.id }}
+          TAG: ${{ matrix.tag }}
+          ASSET: ${{ matrix.asset }}
+          NOTES: ${{ matrix.notes }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$ASSET"
+            python3 scripts/stage-advanced-artifact.py "$KIND" "$ASSET"
+          else
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ID/zip" > "$ASSET"
+            python3 scripts/stage-advanced-artifact.py "$KIND" "$ASSET"
+            sha256sum "$ASSET" > SHA256SUMS
+            gh release create "$TAG" "$ASSET" SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "$KIND validated iOS build" --notes "$NOTES"
+          fi

@@ -172,6 +172,12 @@ def settings(pkg,target,src,env):
             if not (p/"lib/libarrow.a").is_file(): raise RuntimeError("Missing target Arrow 26")
             vals.update(BLI_PYTHON_TARGET=sdk,BLI_ARROW_PREFIX=str(p),BLI_ARROW_TOOLCHAIN=str(d/("arrow-"+sdk+".cmake")),PYARROW_BUNDLE_ARROW_CPP="OFF",PYARROW_WITH_DATASET="ON",PYARROW_WITH_PARQUET="ON",PYARROW_WITH_COMPUTE="ON",PYARROW_WITH_ACERO="ON",PYARROW_WITH_FLIGHT="OFF",PYARROW_WITH_S3="OFF",PYARROW_WITH_GCS="OFF",PYARROW_WITH_AZURE="OFF",CMAKE_BUILD_PARALLEL_LEVEL="4")
             vals["CMAKE_ARGS"]="-DCMAKE_TOOLCHAIN_FILE="+vals["BLI_ARROW_TOOLCHAIN"]
+            # PyArrow's static Arrow targets are PRIVATE to arrow_python;
+            # its Cython extensions still include Arrow headers directly.
+            patch("CMakeLists.txt",
+                  "target_link_libraries(arrow_python PRIVATE ${PYARROW_CPP_LINK_LIBS})",
+                  "target_link_libraries(arrow_python PRIVATE ${PYARROW_CPP_LINK_LIBS})\n  target_include_directories(arrow_python PUBLIC ${ARROW_INCLUDE_DIR})\n  if(PYARROW_BUILD_PARQUET)\n    target_link_libraries(arrow_python PRIVATE Parquet::parquet_static)\n  endif()")
+
 
         env["CIBW_BUILD_FRONTEND"]="build; args: --no-isolation"
         env["CIBW_BEFORE_BUILD_IOS"]="python -c "+shlex.quote("import numpy,os; assert numpy.get_include()==os.environ['BLI_NUMPY_INCLUDE']; print('Verified host NumPy with target headers:', numpy.get_include())")

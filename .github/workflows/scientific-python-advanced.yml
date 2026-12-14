@@ -85,14 +85,18 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16705074516/zip" > "$asset"
           fi
           .build/wheel-tool/bin/python scripts/stage-openblas-artifact.py advanced-scipy-16705074516.zip --stage
-      - name: Build native dependency and validate fixture
+      - name: Stage the verified Arrow 26 SDK
         if: ${{ matrix.package == 'pyarrow' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p science-report
-          rc=0
-          bash scripts/build-science-batch.sh "$NATIVE" > science-report/native-console.log 2>&1 || rc=$?
-          tail -c 8000 science-report/native-console.log
-          exit "$rc"
+          set -euo pipefail
+          asset=arrow26-native-16709307668.zip
+          if ! gh release download science-arrow26-49190344902-r1 --repo "$GITHUB_REPOSITORY" --pattern "$asset"; then
+            rm -f "$asset"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16709307668/zip" > "$asset"
+          fi
+          .build/wheel-tool/bin/python scripts/stage-advanced-artifact.py arrow26 "$asset" --stage
       - name: Build CPython 3.15 iOS bindings
         run: .build/wheel-tool/bin/python scripts/build-ios-wheel-candidate.py "$PACKAGE"
       - name: Retain native SDK and wheel candidates and reports

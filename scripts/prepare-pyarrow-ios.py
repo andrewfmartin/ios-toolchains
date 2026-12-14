@@ -13,6 +13,12 @@ subprocess.run(["xcrun","lipo",str(lib),"-verify_arch","arm64"],check=True)
 sysroot=subprocess.check_output(["xcrun","--sdk",sdk,"--show-sdk-path"],text=True).strip()
 prefix=pathlib.Path(os.environ["BLI_ARROW_PREFIX"])
 numpy=os.environ["BLI_NUMPY_INCLUDE"]
+if not (prefix/"include/arrow/api.h").is_file():
+    raise RuntimeError("Verified target Arrow headers missing")
+# Independently prove the installed headers compile for the selected slice.
+target="arm64-apple-ios16.0"+("-simulator" if sdk=="iphonesimulator" else "")
+subprocess.run(["xcrun","--sdk",sdk,"clang++","-target",target,"-isysroot",sysroot,"-std=c++20","-I"+str(prefix/"include"),"-x","c++","-fsyntax-only","-"],input="#include <arrow/api.h>\n#include <parquet/arrow/reader.h>\n",text=True,check=True)
+print("Verified target Arrow and Parquet headers:",prefix/"include")
 # Host executable is used only for code generation; headers and libraries
 # are explicitly provided from the target SDKs.
 vals={"CMAKE_SYSTEM_NAME":"iOS","CMAKE_SYSTEM_PROCESSOR":"arm64","CMAKE_OSX_ARCHITECTURES":"arm64","CMAKE_OSX_SYSROOT":sysroot,"CMAKE_OSX_DEPLOYMENT_TARGET":"16.0","CMAKE_PREFIX_PATH":str(prefix),"Python3_EXECUTABLE":sys.executable,"Python3_INCLUDE_DIR":str(header),"Python3_LIBRARY":str(lib),"Python3_NumPy_INCLUDE_DIR":numpy,"PYARROW_CPP_HOME":str(prefix),"CMAKE_FIND_ROOT_PATH":str(prefix)+";"+sysroot,"CMAKE_FIND_ROOT_PATH_MODE_LIBRARY":"ONLY","CMAKE_FIND_ROOT_PATH_MODE_INCLUDE":"ONLY","CMAKE_FIND_ROOT_PATH_MODE_PACKAGE":"ONLY","CMAKE_FIND_ROOT_PATH_MODE_PROGRAM":"NEVER","CMAKE_CXX_STANDARD":"20","CMAKE_SHARED_LINKER_FLAGS_INIT":"-F"+str(root)+" -framework Python -framework CoreFoundation","CMAKE_MODULE_LINKER_FLAGS_INIT":"-F"+str(root)+" -framework Python -framework CoreFoundation"}

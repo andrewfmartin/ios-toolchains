@@ -27,6 +27,12 @@ def patch_cmakelists(text):
     target_link_libraries(arrow_python PRIVATE ${PYARROW_CPP_LINK_LIBS})
   endif()'''
     text=replace_once(text,old,new)
+    text=replace_once(text, """if(ARROW_BUILD_SHARED)
+  target_link_libraries(arrow_python PUBLIC ${PYARROW_CPP_LINK_LIBS})""", """if(CMAKE_SYSTEM_NAME STREQUAL "iOS" AND ARROW_BUILD_SHARED)
+  message(FATAL_ERROR "iOS PyArrow requires the audited static Arrow SDK")
+endif()
+if(ARROW_BUILD_SHARED)
+  target_link_libraries(arrow_python PUBLIC ${PYARROW_CPP_LINK_LIBS})""")
     old="  target_link_libraries(${module_name} PRIVATE ${LINK_LIBS})"
     return replace_once(text,old,old+r'''
   if(CMAKE_SYSTEM_NAME STREQUAL "iOS")

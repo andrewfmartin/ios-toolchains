@@ -10,6 +10,7 @@ def inspect(wheel):
     platform=2 if wheel.name.endswith("arm64_iphoneos.whl") else 7 if wheel.name.endswith("arm64_iphonesimulator.whl") else None
     require(platform is not None,"Wrong wheel target")
     with zipfile.ZipFile(wheel) as z,tempfile.TemporaryDirectory() as tmp:
+        require(len(z.namelist())==len(set(z.namelist())),"Duplicate ZIP entries")
         require(z.testzip() is None,"CRC failure")
         names=[n for n in z.namelist() if n.endswith((".so",".dylib"))]
         ext=[n for n in names if n.endswith(".so")]
@@ -39,9 +40,9 @@ def inspect(wheel):
             require(not bad,"Required dynamic lookup in "+n+": "+str(bad[:8]))
             require(len(ids)==1,"Missing dylib ID: "+n)
             exports=set(run("xcrun","nm","-gUj",f).splitlines())
+            require("@rpath/Python.framework/Python" in deps,"Missing Python provider: "+n)
             if n in ext:
                 require("_PyInit_"+P(n).name.split(".")[0] in exports,"Missing initializer: "+n)
-                require("@rpath/Python.framework/Python" in deps,"Missing Python provider: "+n)
                 require(any("libarrow_python" in p for p in deps),"Missing Arrow runtime provider: "+n)
             reports.append({"path":n,"id":ids[0],"dependencies":deps,"export_count":len(exports),"bytes":len(b)})
         runtime_ids={x["id"] for x in reports if x["path"] in runtime}
@@ -52,6 +53,7 @@ def inspect(wheel):
         return {"wheel":wheel.name,"extensions":len(ext),"runtime_payloads":1,"runtime_aliases":len(runtime),"native_images":reports,"scope":"Binary checks, not runtime or final signing"}
 def main():
     p=argparse.ArgumentParser();p.add_argument("wheels",type=P,nargs="+");p.add_argument("--report",type=P,required=True);a=p.parse_args()
+    require(len(a.wheels)==2 and {w.name.rsplit("arm64_",1)[-1] for w in a.wheels}=={"iphoneos.whl","iphonesimulator.whl"},"Expected exactly one wheel per target")
     report=[inspect(w) for w in a.wheels]
     a.report.write_text(json.dumps(report,indent=2)+"\n")
     print("Passed targeted PyArrow linkage gate:",len(report),"wheel(s)")

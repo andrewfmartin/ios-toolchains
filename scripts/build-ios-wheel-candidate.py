@@ -41,7 +41,9 @@ if pkg=="scipy" and os.environ.get("BLI_SCIPY_ENABLE_FORTRAN")=="1":
 need=[]
 for target in targets:
     matches=[u for u in data["urls"] if not u.get("yanked") and compatible(u["filename"],target)]
-    if matches and not (pkg=="scipy" and os.environ.get("BLI_SCIPY_ENABLE_FORTRAN")=="1"):
+    # PyArrow must be built against the explicitly staged repaired Arrow SDKs.
+    # A compatible upstream wheel cannot establish that provenance.
+    if matches and pkg!="pyarrow" and not (pkg=="scipy" and os.environ.get("BLI_SCIPY_ENABLE_FORTRAN")=="1"):
         u=sorted(matches,key=lambda a:a["filename"])[0]
         p=out/u["filename"]
         if not p.exists(): download(u,out)

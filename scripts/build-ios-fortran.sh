@@ -12,20 +12,40 @@ fetch() {
   curl --proto '=https' --proto-redir '=https' -fL --retry 3 "$base/$file" -o "$W/$file"
   printf '%s  %s\n' "$digest" "$W/$file" | shasum -a 256 -c -
 }
-# Official LLVM host compiler and exactly matching runtime sources.
-fetch LLVM-22.1.8-macOS-ARM64.tar.xz f260f4f7c0d430828a81ae8a3826a1d63fc0963ec2459489308cc23b1f7eab4f
+# Build only the native ARM64 host Flang compiler and its required projects
+# from the exact source that supplies the target runtime.
 fetch llvm-project-22.1.8.src.tar.xz 922f1817a0df7b1489272d18134ee0087a8b068828f87ac63b9861b1a9965888
-mkdir "$W/host" "$W/src"
-tar -xJf "$W/LLVM-22.1.8-macOS-ARM64.tar.xz" -C "$W/host" --strip-components=1
+mkdir "$W/src"
 tar -xJf "$W/llvm-project-22.1.8.src.tar.xz" -C "$W/src" --strip-components=1
-rm "$W/"*.tar.xz
-H="$W/host"
+rm "$W/llvm-project-22.1.8.src.tar.xz"
+H="$W/host-build"
 S="$W/src"
+trap 'rc=$?; echo "ERROR at line $LINENO (exit $rc): $BASH_COMMAND" >&2; df -h . >&2; exit "$rc"' ERR
+df -h .
+cmake -S "$S/llvm" -B "$H" -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 \
+  -DCMAKE_OSX_SYSROOT="$(xcrun --sdk macosx --show-sdk-path)" \
+  -DCMAKE_C_COMPILER="$(xcrun --find clang)" -DCMAKE_CXX_COMPILER="$(xcrun --find clang++)" \
+  '-DLLVM_ENABLE_PROJECTS=clang;mlir;flang' -DLLVM_TARGETS_TO_BUILD=AArch64 \
+  -DLLVM_ENABLE_RUNTIMES= -DFLANG_ENABLE_FLANG_RT=OFF \
+  -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF \
+  -DLLVM_INCLUDE_DOCS=OFF -DLLVM_ENABLE_ASSERTIONS=OFF -DLLVM_ENABLE_BINDINGS=OFF \
+  -DCLANG_INCLUDE_TESTS=OFF -DMLIR_INCLUDE_TESTS=OFF -DFLANG_INCLUDE_TESTS=OFF \
+  -DLLVM_ENABLE_ZLIB=OFF -DLLVM_ENABLE_ZSTD=OFF -DLLVM_ENABLE_TERMINFO=OFF \
+  -DLLVM_PARALLEL_COMPILE_JOBS=3 -DLLVM_PARALLEL_LINK_JOBS=1
+# Do not build the default all target or unrelated LLVM command line tools.
+cmake --build "$H" --target flang --parallel 3
 F="$H/bin/flang"
-test -x "$F"
+if [ ! -x "$F" ]; then
+  ls -la "$H/bin"
+  echo 'Missing built Flang executable' >&2
+  exit 1
+fi
 "$F" --version | tee "$D/reports/flang-version.txt"
 grep -F '22.1.8' "$D/reports/flang-version.txt"
 xcrun lipo "$F" -verify_arch arm64
+du -h "$F" | tee "$D/reports/host-compiler-size.txt"
+xcrun otool -L "$F" | tee "$D/reports/host-compiler-dependencies.txt"
 cp "$S/llvm/LICENSE.TXT" "$D/licenses/LLVM-LICENSE.TXT"
 # Actual allocatable arrays, matrix multiplication, formatted I/O, C ABI.
 cat > "$D/fixture.f90" <<'EOF'
@@ -62,62 +82,64 @@ int main(void) {
     return status || fabs(result-54.0)>1e-10;
 }
 EOF
-# Establish the same compiler's normal host behavior first.
-mkdir "$W/host-test"
-(cd "$W/host-test"; "$F" -O2 -c "$D/fixture.f90" -o fixture.o
-  xcrun --sdk macosx clang -c "$D/fixture.c" -o main.o
-  "$F" main.o fixture.o -o probe
-  ./probe) | tee "$D/reports/host-fixture.txt"
-for sdk in iphoneos iphonesimulator; do
-  triple=arm64-apple-ios16.0
-  if [ "$sdk" = iphonesimulator ]; then triple=arm64-apple-ios16.0-simulator; fi
+# Build host runtime first and execute real code, then build the two
+# independently targeted iOS runtime archives from the same exact source.
+for sdk in macosx iphoneos iphonesimulator; do
+  triple=arm64-apple-macosx13.0
+  case "$sdk" in iphoneos) triple=arm64-apple-ios16.0;; iphonesimulator) triple=arm64-apple-ios16.0-simulator;; esac
   sysroot="$(xcrun --sdk "$sdk" --show-sdk-path)"
   prefix="$D/$sdk"
+  if [ "$sdk" = macosx ]; then prefix="$W/host-runtime"; fi
   build="$W/$sdk-build"
   mkdir -p "$prefix" "$W/$sdk-test"
-  # Prove actual Fortran frontend code generation before runtime configuration.
   (cd "$W/$sdk-test"; "$F" --target="$triple" -isysroot "$sysroot" -O2 -c "$D/fixture.f90" -o fixture.o)
   xcrun vtool -show-build "$W/$sdk-test/fixture.o" | tee "$D/reports/$sdk-object.txt"
-  # Standalone runtime build documented by LLVM; use matching Flang, and
-  # Apple's SDK with target flags for every language. Static archive only.
+  extra=()
+  if [ "$sdk" != macosx ]; then
+    extra+=(-DCMAKE_SYSTEM_NAME=iOS -DCMAKE_SYSTEM_PROCESSOR=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0)
+  else
+    extra+=(-DCMAKE_OSX_DEPLOYMENT_TARGET=13.0)
+  fi
   cmake -S "$S/runtimes" -B "$build" -G Ninja \
     -DLLVM_ENABLE_RUNTIMES=flang-rt -DLLVM_BINARY_DIR="$H" \
     -DLLVM_DIR="$H/lib/cmake/llvm" -DClang_DIR="$H/lib/cmake/clang" \
     -DLLVM_DEFAULT_TARGET_TRIPLE="$triple" -DLLVM_RUNTIMES_TARGET="$triple" \
-    -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_SYSTEM_PROCESSOR=arm64 \
-    -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
-    -DCMAKE_OSX_SYSROOT="$sysroot" -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_SYSROOT="$sysroot" -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
-    -DCMAKE_C_COMPILER="$H/bin/clang" -DCMAKE_CXX_COMPILER="$H/bin/clang++" \
+    -DCMAKE_C_COMPILER="$(xcrun --sdk "$sdk" --find clang)" \
+    -DCMAKE_CXX_COMPILER="$(xcrun --sdk "$sdk" --find clang++)" \
     -DCMAKE_Fortran_COMPILER="$F" -DCMAKE_Fortran_COMPILER_WORKS=YES \
     -DCMAKE_C_COMPILER_TARGET="$triple" -DCMAKE_CXX_COMPILER_TARGET="$triple" \
     -DCMAKE_Fortran_COMPILER_TARGET="$triple" \
     "-DCMAKE_Fortran_FLAGS=--target=$triple -isysroot $sysroot" \
     -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF \
     -DFLANG_RT_INCLUDE_TESTS=OFF -DFLANG_RT_ENABLE_STATIC=ON -DFLANG_RT_ENABLE_SHARED=OFF \
-    -DCMAKE_POSITION_INDEPENDENT_CODE=ON
-  cmake --build "$build" --parallel 4
+    -DCMAKE_POSITION_INDEPENDENT_CODE=ON "${extra[@]}"
+  cmake --build "$build" --parallel 3
   cmake --install "$build"
   runtime="$(find "$prefix" -type f -name 'libflang_rt.runtime.a' -print)"
-  test -n "$runtime"; test -f "$runtime"
+  if [ ! -f "$runtime" ]; then find "$prefix" -type f; echo "Missing unique Flang runtime archive" >&2; exit 1; fi
   xcrun lipo "$runtime" -verify_arch arm64
-  xcrun vtool -show-build "$W/$sdk-test/fixture.o"
-  # Real target linkage, no unresolved-symbol escape and no host runtime.
+  du -h "$runtime" | tee "$D/reports/$sdk-runtime-size.txt"
   xcrun --sdk "$sdk" clang -target "$triple" -isysroot "$sysroot" -c "$D/fixture.c" -o "$W/$sdk-test/main.o"
   xcrun --sdk "$sdk" clang++ -target "$triple" -isysroot "$sysroot" \
     "$W/$sdk-test/main.o" "$W/$sdk-test/fixture.o" "$runtime" -lm \
-    -Wl,-undefined,error -o "$prefix/fortran-probe"
+    -Wl,-undefined,error -o "$W/$sdk-test/fortran-probe"
+  if [ "$sdk" = macosx ]; then
+    "$W/$sdk-test/fortran-probe" | tee "$D/reports/host-fixture.txt"
+    continue
+  fi
+  cp "$W/$sdk-test/fortran-probe" "$prefix/fortran-probe"
   xcrun vtool -show-build "$prefix/fortran-probe" | tee "$D/reports/$sdk-link.txt"
   if [ "$sdk" = iphoneos ]; then grep -E 'platform[[:space:]]+IOS$' "$D/reports/$sdk-link.txt"; else grep -E 'platform[[:space:]]+IOSSIMULATOR$' "$D/reports/$sdk-link.txt"; fi
   xcrun otool -L "$prefix/fortran-probe" | tee "$D/reports/$sdk-dependencies.txt"
-  # Preserve a relocatable runtime path and a target-specific compiler wrapper.
   rel="${runtime#"$prefix/"}"
   printf '%s\n' "$rel" > "$prefix/runtime-relative-path.txt"
   printf '%s\n' "$triple" > "$prefix/target.txt"
   cp "$W/$sdk-test/fixture.o" "$prefix/fixture.o"
 done
 cat > "$D/VALIDATION.txt" <<'EOF'
-LLVM Flang 22.1.8 from the checksum-pinned official macOS ARM64 release.
+LLVM Flang 22.1.8 built from checksum-pinned source, ARM64 host backend only.
 Matching Flang-RT sources. Host Fortran allocatable arrays, matmul, formatted I/O
 and C interoperability executed; device and simulator ARM64 iOS 16 fixtures
 compiled and linked against their target static runtime with no unresolved symbols.

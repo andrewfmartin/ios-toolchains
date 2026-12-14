@@ -8,17 +8,17 @@ on:
         options:
           - iphoneos
           - iphonesimulator
-        default: iphoneos
+        default: iphonesimulator
         required: true
       artifact_id:
         description: Successful repair artifact ID
         type: string
-        default: '16800202714'
+        default: '16809450484'
         required: true
       sha256:
         description: Exact outer ZIP SHA-256
         type: string
-        default: '45b04249e1287c9531858de0debe340a30a00f89fb70db95d6c316552c3ba326'
+        default: '156bbb747664c1a0e35bf8685f5132cdc1325b28966269943dca5848c2180c1e'
         required: true
 permissions:
   actions: read

@@ -11,7 +11,7 @@ locked={
 "hdf5":("science-hdf5-49161169659-1","1bb8c837ffaef753b3ea07c693f3575e013273f19234862084289b6b6d32fa47"),
 "geos":("science-geos-49161169659-1","56e3a215ac8723b8250a2d1c14295d35d9fb2e0b9239116a822674f2c5de8540"),
 "gdal":("science-gdal-49161169659-1","da5a8bd4448c640701b991f62bb051760416e832c2c00dc04f7b99f584e664c6")}
-needs={"pandas":[],"shapely":["geos"],"pyproj":["proj"],"lxml":["libxml2","libxslt"],"h5py":["hdf5"],"netCDF4":["hdf5","netcdf"],"GDAL":["geos","proj","gdal"],"pyogrio":["geos","proj","gdal"],"cftime":[]}
+needs={"scipy":[],"nanoarrow":[],"pyarrow":[],"pandas":[],"shapely":["geos"],"pyproj":["proj"],"lxml":["libxml2","libxslt"],"h5py":["hdf5"],"netCDF4":["hdf5","netcdf"],"GDAL":["geos","proj","gdal"],"pyogrio":["geos","proj","gdal"],"cftime":[]}
 pkg=sys.argv[1]
 def fetch(url,sha,dest):
     subprocess.run(["curl","-fL","--retry","3",url,"-o",str(dest)],check=True)

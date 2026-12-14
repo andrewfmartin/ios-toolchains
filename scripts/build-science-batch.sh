@@ -243,6 +243,38 @@ EOF
   done
   preserve arrow "Apache Arrow 20.0.0 C++ / uncompressed Parquet round-trip, requires CoreFoundation on Apple targets; not PyArrow; bundled dependency audit required"
 }
+openblas_c() {
+  fetch openblas OpenMathLib/OpenBLAS e0166008be8e466242aa76b2ff75ce3f0fbf574a
+  cat > "$W/openblas.c" <<'EOF'
+#include <math.h>
+extern void dgesv_(int*,int*,double*,int*,int*,double*,int*,int*);
+int main(void){int n=2,nrhs=1,lda=2,ldb=2,ipiv[2],info=-1;double a[]={3,1,1,2},b[]={9,8};dgesv_(&n,&nrhs,a,&lda,ipiv,b,&ldb,&info);return info||fabs(b[0]-2)>1e-10||fabs(b[1]-3)>1e-10;}
+EOF
+  for s in host iphoneos iphonesimulator; do
+    build openblas "$s" "$W/src/openblas" -DTARGET=ARMV8 -DDYNAMIC_ARCH=OFF -DNOFORTRAN=ON -DC_LAPACK=ON -DBUILD_WITHOUT_LAPACK=OFF -DBUILD_WITHOUT_LAPACKE=OFF -DBUILD_STATIC_LIBS=ON -DBUILD_SHARED_LIBS=OFF -DUSE_THREAD=OFF -DUSE_OPENMP=OFF -DINTERFACE64=OFF -DBUILD_BENCHMARKS=OFF
+    p="$W/$s/openblas"; test -f "$p/lib/libopenblas.a"
+    check "$s" clang openblas "$W/openblas.c" "$p/lib/libopenblas.a" -lm
+  done
+  preserve openblas "OpenBLAS 0.3.34 LP64 C-translated LAPACK; dgesv solve verified on host and cross-linked; not a complete SciPy numerical validation"
+}
+arrow26() {
+  fetch arrow26 apache/arrow 9e5d6978e9acf372cc989aaaf94e863fe8582c90
+  cat > "$W/arrow26.cc" <<'EOF'
+#include <arrow/api.h>
+#include <arrow/io/api.h>
+#include <arrow/compute/api.h>
+#include <parquet/arrow/writer.h>
+#include <parquet/arrow/reader.h>
+int main(){arrow::Int64Builder b;if(!b.Append(42).ok())return 1;auto a=b.Finish();if(!a.ok())return 2;auto t=arrow::Table::Make(arrow::schema({arrow::field("v",arrow::int64())}),{*a});auto sink=arrow::io::FileOutputStream::Open("smoke.parquet");if(!sink.ok())return 3;auto props=parquet::WriterProperties::Builder().compression(parquet::Compression::UNCOMPRESSED)->build();if(!parquet::arrow::WriteTable(*t,arrow::default_memory_pool(),*sink,1,props).ok()||!(*sink)->Close().ok())return 4;auto in=arrow::io::ReadableFile::Open("smoke.parquet");if(!in.ok())return 5;auto r=parquet::arrow::OpenFile(*in,arrow::default_memory_pool());if(!r.ok())return 6;auto out=(*r)->ReadTable();return !out.ok()||!t->Equals(**out);}
+EOF
+  for s in host iphoneos iphonesimulator; do
+    build arrow26 "$s" "$W/src/arrow26/cpp" -DARROW_BUILD_STATIC=ON -DARROW_BUILD_SHARED=OFF -DARROW_PARQUET=ON -DARROW_IPC=ON -DARROW_COMPUTE=ON -DARROW_ACERO=ON -DARROW_FILESYSTEM=ON -DARROW_DATASET=ON -DARROW_CSV=ON -DARROW_JSON=ON -DARROW_BUILD_TESTS=OFF -DARROW_BUILD_UTILITIES=OFF -DARROW_BUILD_BENCHMARKS=OFF -DARROW_JEMALLOC=OFF -DARROW_MIMALLOC=OFF -DARROW_WITH_ZLIB=ON -DARROW_WITH_ZSTD=ON -DARROW_WITH_LZ4=ON -DARROW_WITH_SNAPPY=ON -DARROW_WITH_BROTLI=OFF -DARROW_WITH_BZ2=OFF -DARROW_DEPENDENCY_SOURCE=BUNDLED -DARROW_DEPENDENCY_USE_SHARED=OFF -DARROW_SIMD_LEVEL=NONE -DARROW_RUNTIME_SIMD_LEVEL=NONE -DARROW_WITH_BACKTRACE=OFF -DARROW_WITH_OPENSSL=OFF -DARROW_S3=OFF -DARROW_FLIGHT=OFF -DARROW_GCS=OFF -DARROW_AZURE=OFF
+    p="$W/$s/arrow26"; libs=("$p/lib/libparquet.a" "$p/lib/libarrow.a")
+    if [ -f "$p/lib/libarrow_bundled_dependencies.a" ]; then libs+=("$p/lib/libarrow_bundled_dependencies.a"); fi
+    check "$s" clang++ arrow26 "$W/arrow26.cc" -std=c++20 -I"$p/include" "${libs[@]}" -lm -lz -framework CoreFoundation
+  done
+  preserve arrow26 "Arrow C++ 26.0.1 with compute, dataset, IPC, Parquet, CSV, JSON and configured compression; basic uncompressed Parquet fixture only, no Python runtime validation"
+}
 case "$G" in
   geos) geometry;;
   proj) projection;;
@@ -254,6 +286,8 @@ case "$G" in
   png) png;;
   freetype) freetype;;
   arrow-parquet) arrow;;
+  openblas-c) openblas_c;;
+  arrow26) arrow26;;
   runtime-python) SCIENCE_RUNTIME_ONLY=duckdb python3 scripts/science-runtime-audit.py "$W" "$D" "$R";;
   *) exit 2;;
 esac

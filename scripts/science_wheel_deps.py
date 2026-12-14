@@ -67,7 +67,7 @@ def settings(pkg,target,src,env):
             f.write_text("#!/bin/sh\ncase \"$1\" in\n --version) echo 3.11.4;;\n --cflags) echo '-I"+str(g/"include")+"';;\n --libs|--dep-libs) echo '"+flags+"';;\n --prefix) echo '"+str(g)+"';;\n *) exit 2;;\nesac\n")
             f.chmod(0o755)
             vals.update(GDAL_CONFIG=str(f),GDAL_VERSION="3.11.4",LDFLAGS=flags)
-    if pkg in ("pandas","shapely","h5py","netCDF4","GDAL","pyogrio","cftime"):
+    if pkg in ("scipy","nanoarrow","pyarrow","pandas","shapely","h5py","netCDF4","GDAL","pyogrio","cftime"):
         # These setup scripts import NumPy during builds.  Do not try to import
         # iOS extension binaries into the host interpreter. Install the declared
         # build requirements with genuine macOS Python, keep them out of the
@@ -85,7 +85,7 @@ def settings(pkg,target,src,env):
                 subprocess.run([sys.executable,"-m","pip","list","--path",str(host),"--format=json"],stdout=f,check=True)
         for key in ("PIP_FIND_LINKS","PIP_CONSTRAINT","PIP_BUILD_CONSTRAINT"): vals.pop(key,None)
         vals["PYTHONPATH"]=str(host)
-        if pkg in ("pandas","shapely"):
+        if pkg in ("scipy","nanoarrow","pandas","shapely"):
             # All generators must execute on macOS, while clang targets iOS.
             # A real executable launcher also lets Ninja re-invoke Meson
             # for internal commands; a python -c launcher loses argv[0].
@@ -99,6 +99,11 @@ def settings(pkg,target,src,env):
                 launcher=toolbin/name
                 launcher.write_text("#!"+sys.executable+"\nimport sys\nsys.path.insert(0,"+repr(str(host))+")\nfrom "+module+" import "+entry+"\nraise SystemExit("+entry+"())\n")
                 launcher.chmod(0o755)
+            if pkg=="scipy":
+                for name,module,entry in (("f2py","numpy.f2py.f2py2e","main"),("numpy-config","numpy._configtool","main")):
+                    launcher=toolbin/name
+                    launcher.write_text("#!"+sys.executable+"\nimport sys\nsys.path.insert(0,"+repr(str(host))+")\nfrom "+module+" import "+entry+"\nraise SystemExit("+entry+"())\n")
+                    launcher.chmod(0o755)
             alias=toolbin/"cython3"
             if not alias.exists(): alias.symlink_to(toolbin/"cython")
             subprocess.run([str(toolbin/"meson"),"--version"],check=True)
@@ -114,14 +119,43 @@ def settings(pkg,target,src,env):
             env["CIBW_CONFIG_SETTINGS_IOS"]="setup-args=--cross-file="+str(linkfile)
             env["PATH"]=str(toolbin)+os.pathsep+env["PATH"]
             env["CIBW_XBUILD_TOOLS_IOS"]="cmake ninja pkg-config meson cython cython3 cythonize"
+            if pkg=="scipy":
+                # Use actual C-translated LAPACK, not the newer Accelerate
+                # ABI whose minimum iOS version may exceed 16.
+                blas=pathlib.Path(".build/science").resolve()/sdk/"openblas"
+                lib=blas/"lib/libopenblas.a"
+                if not lib.is_file(): raise RuntimeError("Missing target OpenBLAS")
+                pc=d/("scipy-pc-"+sdk);pc.mkdir(exist_ok=True)
+                pybind=host/"pybind11/include"
+                if not (pybind/"pybind11/pybind11.h").is_file(): raise RuntimeError("Missing pybind11 headers")
+                for name,ver,flags,libs in (
+                    ("numpy","2.5.5","-I"+str(inc),""),
+                    ("pybind11","3.0","-I"+str(pybind),""),
+                    ("openblas","0.3.34","-I"+str(blas/"include"),str(lib)+" -lm")):
+                    if name=="pybind11":
+                        ver=subprocess.check_output([sys.executable,"-c","import sys; sys.path.insert(0,"+repr(str(host))+"); import pybind11; print(pybind11.__version__)"],text=True).strip()
+                    (pc/(name+".pc")).write_text("Name: "+name+"\nDescription: verified build input\nVersion: "+ver+"\nCflags: "+flags+"\nLibs: "+libs+"\n")
+                vals["PKG_CONFIG_LIBDIR"]=str(pc)
+                env["CIBW_XBUILD_TOOLS_IOS"]+=" f2py numpy-config"
+                env["CIBW_CONFIG_SETTINGS_IOS"]+=" setup-args=-D_without-fortran=true setup-args=-Dblas=openblas setup-args=-Dlapack=openblas setup-args=-Duse-ilp64=false setup-args=-Duse-pythran=false"
+        if pkg=="pyarrow":
+            # Match the 26.0.1 source to the native build in this same job.
+            p=pathlib.Path(".build/science").resolve()/sdk/"arrow26"
+            if not (p/"lib/libarrow.a").is_file(): raise RuntimeError("Missing target Arrow 26")
+            vals.update(BLI_PYTHON_TARGET=sdk,BLI_ARROW_PREFIX=str(p),BLI_ARROW_TOOLCHAIN=str(d/("arrow-"+sdk+".cmake")),PYARROW_BUNDLE_ARROW_CPP="OFF",PYARROW_WITH_DATASET="ON",PYARROW_WITH_PARQUET="ON",PYARROW_WITH_COMPUTE="ON",PYARROW_WITH_ACERO="ON",PYARROW_WITH_FLIGHT="OFF",PYARROW_WITH_S3="OFF",PYARROW_WITH_GCS="OFF",PYARROW_WITH_AZURE="OFF",CMAKE_BUILD_PARALLEL_LEVEL="4")
+            vals["CMAKE_ARGS"]="-DCMAKE_TOOLCHAIN_FILE="+vals["BLI_ARROW_TOOLCHAIN"]
+
         env["CIBW_BUILD_FRONTEND"]="build; args: --no-isolation"
         env["CIBW_BEFORE_BUILD_IOS"]="python -c "+shlex.quote("import numpy,os; assert numpy.get_include()==os.environ['BLI_NUMPY_INCLUDE']; print('Verified host NumPy with target headers:', numpy.get_include())")
-        if pkg in ("pandas","shapely"):
+        if pkg in ("scipy","nanoarrow","pandas","shapely"):
             # Verify the exact executable from inside the cross environment
             # before invoking the PEP 517 backend.
             env["CIBW_BEFORE_BUILD_IOS"]+=" && python -c "+shlex.quote("import os,subprocess,shutil,tempfile,pathlib; subprocess.run([os.environ['MESON'],'--version'],check=True); subprocess.run(['cython','-V'],check=True); subprocess.run(['ninja','--version'],check=True); assert shutil.which('cythonize'); tmp=tempfile.TemporaryDirectory(); p=pathlib.Path(tmp.name)/'probe.pyx'; p.write_text('def answer(): return 42\\n'); subprocess.run(['cython','-3',str(p)],check=True); assert p.with_suffix('.c').stat().st_size>0; print('Host code generators verified inside iOS cross environment')")
-        if pkg in ("pandas","shapely"):
+        if pkg in ("scipy","nanoarrow","pandas","shapely"):
             preflight=pathlib.Path(__file__).resolve().with_name("verify-ios-python-link.py")
+            env["CIBW_BEFORE_BUILD_IOS"]+=" && python "+shlex.quote(str(preflight))
+        if pkg=="pyarrow":
+            preflight=pathlib.Path(__file__).resolve().with_name("prepare-pyarrow-ios.py")
             env["CIBW_BEFORE_BUILD_IOS"]+=" && python "+shlex.quote(str(preflight))
         if pkg=="h5py":
             vals.update(HDF5_MPI="OFF",H5PY_ROS3="0",H5PY_DIRECT_VFD="0")

@@ -1,0 +1,56 @@
+name: Scientific Python advanced bindings
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  advanced:
+    name: Advanced / ${{ matrix.package }}
+    runs-on: macos-26
+    timeout-minutes: 150
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: scipy
+            native: openblas-c
+          - package: nanoarrow
+            native: none
+          - package: pyarrow
+            native: arrow26
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+      PACKAGE: ${{ matrix.package }}
+      NATIVE: ${{ matrix.native }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify tools and pinned Python inputs
+        run: |
+          set -euo pipefail
+          xcodebuild -version | grep -Fx 'Xcode 26.4.1'
+          bash -n scripts/build-science-batch.sh
+          python3 scripts/stage-science-deps.py "$PACKAGE"
+          if ! command -v python3.15 >/dev/null; then brew install python@3.15; fi
+          python3.15 -m venv .build/wheel-tool
+          .build/wheel-tool/bin/python -m pip install cibuildwheel==4.3.5 packaging==25.0
+          .build/wheel-tool/bin/python -m py_compile scripts/science_wheel_deps.py scripts/prepare-pyarrow-ios.py
+      - name: Build native dependency and validate fixture
+        if: ${{ matrix.native != 'none' }}
+        run: bash scripts/build-science-batch.sh "$NATIVE"
+      - name: Build CPython 3.15 iOS bindings
+        run: .build/wheel-tool/bin/python scripts/build-ios-wheel-candidate.py "$PACKAGE"
+      - name: Retain native SDK and wheel candidates and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: advanced-${{ matrix.package }}
+          path: |
+            wheel-candidate/
+            science-report/
+            dist-science/
+          if-no-files-found: warn
+          retention-days: 30

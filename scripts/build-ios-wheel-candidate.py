@@ -12,7 +12,7 @@ out=root/"wheel-candidate"; out.mkdir()
 work=root/".build/wheel-src"; work.mkdir(parents=True)
 def get(url):
     with urllib.request.urlopen(url,timeout=90) as f: return f.read()
-pinned={"numpy":"2.5.5","pandas":"3.1.2","cftime":"1.6.6.1","lxml":"6.2.1","pyproj":"3.8.0","shapely":"2.2.0","GDAL":"3.11.4","h5py":"3.16.0","netCDF4":"1.7.5.1.post1","pyogrio":"0.13.0"}
+pinned={"scipy":"1.18.1","pyarrow":"26.0.1","numpy":"2.5.5","pandas":"3.1.2","cftime":"1.6.6.1","lxml":"6.2.1","pyproj":"3.8.0","shapely":"2.2.0","GDAL":"3.11.4","h5py":"3.16.0","netCDF4":"1.7.5.1.post1","pyogrio":"0.13.0"}
 version_path="/"+pinned[pkg] if pkg in pinned else ""
 data=json.loads(get(f"https://pypi.org/pypi/{pkg}{version_path}/json"))
 version=data["info"]["version"]

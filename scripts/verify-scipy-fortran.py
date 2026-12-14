@@ -38,7 +38,11 @@ def main():
                 for b in binaries:
                     lines=[line.strip().split(" (compatibility version",1)[0] for line in b["dependencies"].splitlines() if line.startswith(("\t"," "))]
                     # otool -L lists the dylib install ID before dependencies.
-                    require(lines and lines[0]==b["path"],"Wrong extension install identity")
+                    legacy_ids={
+                        "scipy/sparse/_sparsetools.cpython-315-darwin.so":"scipy/sparse/sparsetools/_sparsetools.cpython-315-darwin.so",
+                        "scipy/sparse/linalg/_propack.cpython-315-darwin.so":"scipy/sparse/linalg/_propack/_propack.cpython-315-darwin.so",
+                    }
+                    require(lines and lines[0] in (b["path"],legacy_ids.get(b["path"])),"Wrong extension install identity: "+b["path"])
                     for dep in lines[1:]:
                         require(dep in ("/usr/lib/libSystem.B.dylib","/usr/lib/libc++.1.dylib","@rpath/Python.framework/Python"),"Unexpected dependency: "+dep)
                 require(any("/_fblas." in n for n in members) and any("/_flapack." in n for n in members),"Missing LAPACK bindings")

@@ -66,6 +66,10 @@ fi
 if [ "$phase" = bootstrap ]; then exit 0; fi
 test -x "$F"
 test -d "$S/runtimes"
+# Check driver options against the executable we actually built.
+"$F" --help > "$D/reports/flang-driver-help.txt"
+grep -F -- '-fintrinsic-modules-path' "$D/reports/flang-driver-help.txt"
+grep -F -- '-module-dir' "$D/reports/flang-driver-help.txt"
 trap 'rc=$?; echo "ERROR at line $LINENO (exit $rc): $BASH_COMMAND" >&2; df -h . >&2; exit "$rc"' ERR
 # LLVM 22.1.8 generates builtin interfaces in flang/tools/f18, not Flang-RT.
 # Build the exact upstream module target once for the native host.
@@ -142,14 +146,14 @@ for sdk in macosx iphoneos iphonesimulator; do
     else
       # Same source and compiler as host, with this target's preprocessing/ABI.
       "$F" --target="$triple" -isysroot "$sysroot" -cpp -fsyntax-only \
-        -I"$moddir" -fintrinsic-module-path "$moddir" -module-dir "$moddir" \
+        -I"$moddir" -fintrinsic-modules-path "$moddir" -module-dir "$moddir" \
         "$S/flang/module/$name.f90"
     fi
     test -s "$moddir/$name.mod"
   done
   # Fail before runtime compilation if the required intrinsic interface
   # cannot be consumed by the selected compiler target.
-  (cd "$W/$sdk-test"; "$F" --target="$triple" -isysroot "$sysroot" -I"$moddir" -fintrinsic-module-path "$moddir" -O2 -c "$D/fixture.f90" -o fixture.o)
+  (cd "$W/$sdk-test"; "$F" --target="$triple" -isysroot "$sysroot" -I"$moddir" -fintrinsic-modules-path "$moddir" -O2 -c "$D/fixture.f90" -o fixture.o)
   xcrun vtool -show-build "$W/$sdk-test/fixture.o" | tee "$D/reports/$sdk-object.txt"
   extra=()
   if [ "$sdk" != macosx ]; then
@@ -168,7 +172,7 @@ for sdk in macosx iphoneos iphonesimulator; do
     -DCMAKE_Fortran_COMPILER="$F" -DCMAKE_Fortran_COMPILER_WORKS=YES \
     -DCMAKE_C_COMPILER_TARGET="$triple" -DCMAKE_CXX_COMPILER_TARGET="$triple" \
     -DCMAKE_Fortran_COMPILER_TARGET="$triple" \
-    "-DCMAKE_Fortran_FLAGS=--target=$triple -isysroot $sysroot -I$moddir -fintrinsic-module-path $moddir" \
+    "-DCMAKE_Fortran_FLAGS=--target=$triple -isysroot $sysroot -I$moddir -fintrinsic-modules-path $moddir" \
     -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF \
     -DFLANG_RT_INCLUDE_TESTS=OFF -DFLANG_RT_ENABLE_STATIC=ON -DFLANG_RT_ENABLE_SHARED=OFF \
     -DFLANG_RT_LIBC_PROVIDER=system -DFLANG_RT_LIBCXX_PROVIDER=system \

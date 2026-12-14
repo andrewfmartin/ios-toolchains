@@ -59,11 +59,34 @@ cp -L "$F" "$PWD/fortran-host-compiler/bin/flang"
 cp "$S/llvm/LICENSE.TXT" "$PWD/fortran-host-compiler/LICENSE.TXT"
 cp "$D/reports/flang-version.txt" "$PWD/fortran-host-compiler/"
 (cd "$PWD/fortran-host-compiler"; shasum -a 256 bin/flang LICENSE.TXT flang-version.txt > SHA256SUMS)
+# Artifact ZIP does not preserve Unix executable permissions; archive the checkpoint.
+tar -czf "$PWD/fortran-host-compiler.tar.gz" -C "$PWD" fortran-host-compiler
+shasum -a 256 fortran-host-compiler.tar.gz > fortran-host-compiler.tar.gz.sha256
 fi
 if [ "$phase" = bootstrap ]; then exit 0; fi
 test -x "$F"
 test -d "$S/runtimes"
 trap 'rc=$?; echo "ERROR at line $LINENO (exit $rc): $BASH_COMMAND" >&2; df -h . >&2; exit "$rc"' ERR
+# LLVM 22.1.8 generates builtin interfaces in flang/tools/f18, not Flang-RT.
+# Build the exact upstream module target once for the native host.
+cmake --build "$H" --target module_files --parallel 3
+test -s "$H/include/flang/iso_c_binding.mod"
+# Explicit CPU module subset in upstream dependency order. No CUDA/PPC or
+# OpenMP interfaces are fabricated; OpenMP has its own preserved SDK.
+modules=(__fortran_builtins __fortran_type_info __fortran_ieee_exceptions iso_c_binding iso_fortran_env_impl iso_fortran_env ieee_arithmetic ieee_exceptions ieee_features flang_debug)
+# The pinned upstream runtime adds a macOS 10.7 minimum even on iOS.
+# Use the explicit CMake SDK and target deployment flags instead.
+python3 - "$S/flang-rt/cmake/modules/AddFlangRT.cmake" <<'PY'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1])
+s=p.read_text()
+old='$<$<COMPILE_LANGUAGE:CXX>:${DARWIN_osx_BUILTIN_MIN_VER_FLAG} -D_POSIX_C_SOURCE=200809>'
+new='$<$<COMPILE_LANGUAGE:CXX>:-D_POSIX_C_SOURCE=200809>'
+if s.count(old) != 1:
+    raise SystemExit("Pinned Flang-RT Darwin flag anchor changed")
+p.write_text(s.replace(old,new))
+PY
+printf '%s\n' 'Removed upstream unconditional macOS minimum flag; CMake supplies each SDK deployment target.' > "$D/reports/source-patch.txt"
 # Actual allocatable arrays, matrix multiplication, formatted I/O, C ABI.
 cat > "$D/fixture.f90" <<'EOF'
 module scientific_probe
@@ -91,6 +114,7 @@ EOF
 cat > "$D/fixture.c" <<'EOF'
 #include <math.h>
 #include <stdio.h>
+#include "ISO_Fortran_binding.h"
 extern void solve_probe(double *, int *);
 int main(void) {
     double result=0; int status=-1;
@@ -109,6 +133,24 @@ for sdk in macosx iphoneos iphonesimulator; do
   if [ "$sdk" = macosx ]; then prefix="$W/host-runtime"; fi
   build="$W/$sdk-build"
   mkdir -p "$prefix" "$W/$sdk-test"
+  moddir="$prefix/include/flang"
+  mkdir -p "$moddir"
+  cp "$S/flang/include/flang/ISO_Fortran_binding.h" "$moddir/"
+  for name in "${modules[@]}"; do
+    if [ "$sdk" = macosx ]; then
+      cp "$H/include/flang/$name.mod" "$moddir/"
+    else
+      # Same source and compiler as host, with this target's preprocessing/ABI.
+      "$F" --target="$triple" -isysroot "$sysroot" -cpp -fsyntax-only \
+        -I"$moddir" -fintrinsic-module-path "$moddir" -module-dir "$moddir" \
+        "$S/flang/module/$name.f90"
+    fi
+    test -s "$moddir/$name.mod"
+  done
+  # Fail before runtime compilation if the required intrinsic interface
+  # cannot be consumed by the selected compiler target.
+  (cd "$W/$sdk-test"; "$F" --target="$triple" -isysroot "$sysroot" -I"$moddir" -fintrinsic-module-path "$moddir" -O2 -c "$D/fixture.f90" -o fixture.o)
+  xcrun vtool -show-build "$W/$sdk-test/fixture.o" | tee "$D/reports/$sdk-object.txt"
   extra=()
   if [ "$sdk" != macosx ]; then
     extra+=(-DCMAKE_SYSTEM_NAME=iOS -DCMAKE_SYSTEM_PROCESSOR=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0)
@@ -126,28 +168,29 @@ for sdk in macosx iphoneos iphonesimulator; do
     -DCMAKE_Fortran_COMPILER="$F" -DCMAKE_Fortran_COMPILER_WORKS=YES \
     -DCMAKE_C_COMPILER_TARGET="$triple" -DCMAKE_CXX_COMPILER_TARGET="$triple" \
     -DCMAKE_Fortran_COMPILER_TARGET="$triple" \
-    "-DCMAKE_Fortran_FLAGS=--target=$triple -isysroot $sysroot" \
+    "-DCMAKE_Fortran_FLAGS=--target=$triple -isysroot $sysroot -I$moddir -fintrinsic-module-path $moddir" \
     -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF \
     -DFLANG_RT_INCLUDE_TESTS=OFF -DFLANG_RT_ENABLE_STATIC=ON -DFLANG_RT_ENABLE_SHARED=OFF \
+    -DFLANG_RT_LIBC_PROVIDER=system -DFLANG_RT_LIBCXX_PROVIDER=system \
+    -DFLANG_RT_INCLUDE_CUF=OFF -DFLANG_RT_EXPERIMENTAL_OFFLOAD_SUPPORT= -DFLANG_RUNTIME_F128_MATH_LIB= \
     -DCMAKE_POSITION_INDEPENDENT_CODE=ON "${extra[@]}"
+  ninja -C "$build" -t commands > "$D/reports/$sdk-runtime-commands.txt"
+  if [ "$sdk" != macosx ] && grep -q -- '-mmacosx-version-min=' "$D/reports/$sdk-runtime-commands.txt"; then
+    echo "Unexpected macOS minimum flag in $sdk runtime commands" >&2; exit 1
+  fi
   cmake --build "$build" --parallel 3
   cmake --install "$build"
-  # Upstream generates target-dependent intrinsic modules in the runtime build.
-  # Locate a single installed module directory and explicitly pass it to Flang.
   find "$prefix" -type f -name '*.mod' -print | tee "$D/reports/$sdk-modules.txt"
-  module="$(find "$prefix" -type f -name iso_c_binding.mod -print)"
-  if [ ! -f "$module" ]; then
-    echo "Expected one installed iso_c_binding.mod for $sdk" >&2
-    exit 1
-  fi
-  moddir="$(dirname "$module")"
-  (cd "$W/$sdk-test"; "$F" --target="$triple" -isysroot "$sysroot" -fintrinsic-module-path "$moddir" -O2 -c "$D/fixture.f90" -o fixture.o)
-  xcrun vtool -show-build "$W/$sdk-test/fixture.o" | tee "$D/reports/$sdk-object.txt"
+  test -s "$moddir/iso_c_binding.mod"
+  printf '%s\n' 'include/flang' > "$prefix/module-relative-path.txt"
+  cmake -LA -N "$build" > "$D/reports/$sdk-cmake-cache.txt"
   runtime="$(find "$prefix" -type f -name 'libflang_rt.runtime.a' -print)"
   if [ ! -f "$runtime" ]; then find "$prefix" -type f; echo "Missing unique Flang runtime archive" >&2; exit 1; fi
   xcrun lipo "$runtime" -verify_arch arm64
+  xcrun ar -t "$runtime" > "$D/reports/$sdk-archive-members.txt"
+  test -s "$D/reports/$sdk-archive-members.txt"
   du -h "$runtime" | tee "$D/reports/$sdk-runtime-size.txt"
-  xcrun --sdk "$sdk" clang -target "$triple" -isysroot "$sysroot" -c "$D/fixture.c" -o "$W/$sdk-test/main.o"
+  xcrun --sdk "$sdk" clang -target "$triple" -isysroot "$sysroot" -I"$moddir" -c "$D/fixture.c" -o "$W/$sdk-test/main.o"
   xcrun --sdk "$sdk" clang++ -target "$triple" -isysroot "$sysroot" \
     "$W/$sdk-test/main.o" "$W/$sdk-test/fixture.o" "$runtime" -lm \
     -Wl,-undefined,error -o "$W/$sdk-test/fortran-probe"
@@ -166,7 +209,7 @@ for sdk in macosx iphoneos iphonesimulator; do
 done
 cat > "$D/VALIDATION.txt" <<'EOF'
 LLVM Flang 22.1.8 built from checksum-pinned source, ARM64 host backend only.
-Matching Flang-RT sources. Host Fortran allocatable arrays, matmul, formatted I/O
+Matching Flang-RT sources with explicit Apple deployment targets and CPU intrinsic interfaces. Host Fortran allocatable arrays, matmul, formatted I/O
 and C interoperability executed; device and simulator ARM64 iOS 16 fixtures
 compiled and linked against their target static runtime with no unresolved symbols.
 No simulator or physical iPhone execution; no complete SciPy build; no on-device compiler.

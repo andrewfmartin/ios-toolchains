@@ -3,6 +3,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: native-fortran-source-bootstrap
+  cancel-in-progress: false
 jobs:
   flang:
     name: LLVM Flang and native iOS runtime
@@ -19,6 +22,11 @@ jobs:
           xcodebuild -version | grep -Fx 'Xcode 26.4.1'
           command -v cmake
           command -v ninja
+          command -v python3
+          test "$(uname -m)" = arm64
+          cmake --version
+          ninja --version
+          python3 --version
           df -h .
           bash -n scripts/build-ios-fortran.sh
       - name: Bootstrap minimal host Flang
@@ -27,10 +35,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: flang-22.1.8-arm64-host-compiler-checkpoint
-          path: fortran-host-compiler/
+          path: |
+            fortran-host-compiler.tar.gz
+            fortran-host-compiler.tar.gz.sha256
           if-no-files-found: error
           retention-days: 30
-      - name: Build target runtimes and intrinsic modules before fixtures
+      - name: Build pinned intrinsic modules and target runtimes
         run: bash scripts/build-ios-fortran.sh runtime
       - name: Retain runtime SDK and diagnostic reports
         if: always()

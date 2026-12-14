@@ -1,0 +1,43 @@
+name: Public preserved DuckDB archive symbol inventory
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: macos-26
+    timeout-minutes: 15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+    steps:
+      - name: Retrieve exact SDK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir report sdk
+          gh release download science-duckdb-49161169659-1 --repo "$GITHUB_REPOSITORY" --pattern duckdb-ios-arm64.zip
+          echo 'b835e923717183c6bb6c6f537de8720e384fb9c76ebadd525ba846631788e0e1  duckdb-ios-arm64.zip' | shasum -a 256 -c -
+          unzip -q duckdb-ios-arm64.zip -d sdk
+          inner=$(find sdk -name upstream.zip)
+          echo "b626ce714f0b693918ee8b504aa8c1136bd8e71312dc148abf5cff30ad1acf82  $inner" | shasum -a 256 -c -
+          unzip -q "$inner" -d sdk/upstream
+      - name: Inventory every archive and core extension symbol
+        run: |
+          set -euo pipefail
+          count=0
+          while IFS= read -r lib; do
+            count=$((count+1))
+            prefix="report/archive-$count"
+            printf '%s\n' "$lib" > "$prefix.path"
+            xcrun lipo -info "$lib" > "$prefix.arch"
+            xcrun ar -t "$lib" > "$prefix.members"
+            xcrun nm -arch arm64 -g "$lib" > "$prefix.symbols"
+            grep -Ei 'core.?functions|extensionloader|loadextension' "$prefix.symbols" > "$prefix.core" || true
+          done < <(find sdk/upstream -name '*.a')
+          test "$count" -ge 3
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: duckdb-archive-symbol-inventory
+          path: report/

@@ -64,3 +64,8 @@ Maintain this ledger at each workflow review. Record new run IDs and artifacts; 
 ## 21:26 UTC workflow reconciliation
 - PyArrow 49394888606 failed both targets: effective link still contains dynamic_lookup and explicit undefined error is also deprecated. Removed explicit error flag; dynamic lookup source remains unresolved. Do not rerun until effective configuration is fixed.
 - Provider contracts 49396291673, historical reconciliation 49396270229, fixture validation 49396592741 and inventory tests 49396044503 passed their limited scopes. SDK provider 49396240300 and DuckDB 49394916177 queued.
+
+## 21:28 UTC parallel lanes
+- Offline resource audit candidate: exact preserved wheelhouse, per-resource SHA, proj.db SQLite quick_check and metadata; external resource gaps reported.
+- DuckDB archive inventory candidate: exact preserved outer/inner SDK, all archive members and ARM64 symbols, core extension candidates; no rebuild or registration claim.
+- SDK verification 49396240300 in progress; DuckDB diagnostics 49394916177 queued. Other outstanding routing/concurrency/closure work remains open.

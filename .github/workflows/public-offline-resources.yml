@@ -1,0 +1,24 @@
+name: Public offline resource verification
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retrieve preserved wheelhouse
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir inputs
+          gh release download science-python-unified-49331186174-1 --repo "$GITHUB_REPOSITORY" --pattern 'scientific-python-*.zip' --pattern SHA256SUMS --pattern closure.json --dir inputs
+          (cd inputs && sha256sum -c SHA256SUMS)
+      - run: python3 scripts/native-audit/offline_resources.py inputs offline-resources.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: offline-resource-inventory
+          path: offline-resources.json

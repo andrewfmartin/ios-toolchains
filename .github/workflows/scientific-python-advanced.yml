@@ -123,6 +123,14 @@ jobs:
           .build/wheel-tool/bin/python scripts/stage-advanced-artifact.py arrow26 "$asset" --stage
       - name: Build CPython 3.15 iOS bindings
         run: .build/wheel-tool/bin/python scripts/build-ios-wheel-candidate.py "$PACKAGE"
+      - name: Reject PyArrow bundles and required dynamic lookup
+        if: ${{ matrix.package == 'pyarrow' }}
+        run: |
+          set -euo pipefail
+          wheels=()
+          while IFS= read -r wheel; do wheels+=("$wheel"); done < <(find wheel-candidate -name 'pyarrow-*.whl' -type f)
+          test "${#wheels[@]}" -eq 2
+          python3 scripts/verify-pyarrow-ios-linkage.py "${wheels[@]}" --report wheel-candidate/pyarrow-strict-linkage.json
       - name: Retain native SDK and wheel candidates and reports
         if: always()
         uses: actions/upload-artifact@v4

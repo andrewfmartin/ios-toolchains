@@ -46,3 +46,7 @@ Maintain this ledger at each workflow review. Record new run IDs and artifacts; 
 - PyArrow 49392172568 failed both targets on deprecated dynamic lookup with fatal warnings; candidate CMake platform rule override and explicit undefined error added. Effective command and deployment minimum still need verification.
 - DuckDB 49393376515 raw/secure/adapter fail missing core_functions; added archive symbol/member evidence and independent SQL probes. No security relaxation or SDK rebuild.
 - Private Actions and IPA remain on hold; public verification only.
+
+## 21:18 UTC independent public work
+- Added provider contracts workflow: enumerate extension suffixes, module name collisions, distinct system SDK dependencies and external provider consumers from pinned inventory.
+- Independent work remains: actual CPython suffix and export verification, Apple SDK symbol resolution, static archive closure, scientific acceptance, routing/worker harnesses. No private runners authorized.

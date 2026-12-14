@@ -1,0 +1,27 @@
+name: Public Python import and SDK provider contracts (Linux)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Retrieve verified wheel inventory
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16807533958/zip" > audit.zip
+          echo '2875eecb7509ccec4b81fa5fc854d0b789785b148a132358f5ab5393bf6e3b2f  audit.zip' | sha256sum -c -
+          unzip -p audit.zip wheelhouse-audit.json > wheelhouse-audit.json
+      - run: python3 scripts/native-audit/provider_contracts.py wheelhouse-audit.json --output provider-contracts.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: provider-contracts
+          path: provider-contracts.json

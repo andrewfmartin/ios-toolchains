@@ -131,7 +131,7 @@ def settings(pkg,target,src,env):
                 for name,ver,flags,libs in (
                     ("numpy","2.5.5","-I"+str(inc),""),
                     ("pybind11","3.0","-I"+str(pybind),""),
-                    ("openblas","0.3.34","-I"+str(blas/"include"),str(lib)+" -lm")):
+                    ("openblas","0.3.34","-I"+str(blas/"include/openblas")+" -I"+str(blas/"include"),str(lib)+" -lm")):
                     if name=="pybind11":
                         ver=subprocess.check_output([sys.executable,"-c","import sys; sys.path.insert(0,"+repr(str(host))+"); import pybind11; print(pybind11.__version__)"],text=True).strip()
                     (pc/(name+".pc")).write_text("Name: "+name+"\nDescription: verified build input\nVersion: "+ver+"\nCflags: "+flags+"\nLibs: "+libs+"\n")

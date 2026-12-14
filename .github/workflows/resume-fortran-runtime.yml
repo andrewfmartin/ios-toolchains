@@ -1,0 +1,78 @@
+name: Resume Fortran runtime from verified compiler
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: native-fortran-source-bootstrap
+  cancel-in-progress: false
+jobs:
+  preserve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and preserve exact host compiler
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=flang-host-22.1.8-49211239707-r1
+          asset=flang-checkpoint-16726461453.zip
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$asset"
+            python3 scripts/stage-flang-checkpoint.py "$asset"
+          else
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16726461453/zip" > "$asset"
+            python3 scripts/stage-flang-checkpoint.py "$asset"
+            sha256sum "$asset" > SHA256SUMS
+            gh release create "$tag" "$asset" SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Flang 22.1.8 macOS ARM64 host compiler checkpoint" --notes "Original compiler checkpoint from run 49211239707 at 0934bc8, artifact 16726461453. Host compiler built and ran; runtime build failed on iOS system(). No iOS compiler or completed runtime claimed."
+          fi
+  runtime:
+    runs-on: macos-26
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify runner and restore compiler
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          xcodebuild -version | grep -Fx 'Xcode 26.4.1'
+          test "$(uname -m)" = arm64
+          bash -n scripts/build-ios-fortran.sh
+          python3 -m py_compile scripts/stage-flang-checkpoint.py scripts/patch-flang-ios-execute.py
+          asset=flang-checkpoint-16726461453.zip
+          if ! gh release download flang-host-22.1.8-49211239707-r1 --repo "$GITHUB_REPOSITORY" --pattern "$asset"; then
+            rm -f "$asset"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16726461453/zip" > "$asset"
+          fi
+          python3 scripts/stage-flang-checkpoint.py "$asset" --stage
+          xcrun lipo fortran-host-compiler/bin/flang -verify_arch arm64
+          xcrun otool -L fortran-host-compiler/bin/flang
+          fortran-host-compiler/bin/flang --version | grep -F '22.1.8'
+          printf 'end\n' > /tmp/flang-relocation.f90
+          fortran-host-compiler/bin/flang -c /tmp/flang-relocation.f90 -o /tmp/flang-relocation.o
+          xcrun vtool -show-build /tmp/flang-relocation.o
+      - name: Build matching intrinsic modules and runtimes without compiler bootstrap
+        run: bash scripts/build-ios-fortran.sh resume
+      - name: Retain runtime SDK and diagnostic reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flang-ios-resumed-runtime-candidate
+          path: fortran-sdk/
+          if-no-files-found: warn
+          retention-days: 30

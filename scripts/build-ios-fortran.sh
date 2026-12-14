@@ -6,7 +6,7 @@ D="$PWD/fortran-sdk"
 mkdir -p "$W" "$D/reports" "$D/licenses"
 exec > >(tee -a "$D/reports/build.log") 2>&1
 phase="${1:-all}"
-case "$phase" in bootstrap|runtime|all) ;; *) exit 2;; esac
+case "$phase" in bootstrap|runtime|all|resume) ;; *) exit 2;; esac
 version=22.1.8
 base=https://github.com/llvm/llvm-project/releases/download/llvmorg-$version
 fetch() {
@@ -60,7 +60,15 @@ cmake -S "$S/llvm" -B "$H" -G Ninja \
   -DLLVM_ENABLE_ZLIB=OFF -DLLVM_ENABLE_ZSTD=OFF -DLLVM_ENABLE_TERMINFO=OFF \
   -DLLVM_PARALLEL_COMPILE_JOBS=3 -DLLVM_PARALLEL_LINK_JOBS=1
 # Do not build the default all target or unrelated LLVM command line tools.
-cmake --build "$H" --target flang --parallel 3
+if [ "$phase" = resume ]; then
+  # Regenerate build-tree metadata, not compiler objects.
+  mkdir -p "$H/bin"
+  cp "$PWD/fortran-host-compiler/bin/flang" "$H/bin/flang"
+  chmod 755 "$H/bin/flang"
+  cmp "$PWD/fortran-host-compiler/bin/flang" "$H/bin/flang"
+else
+  cmake --build "$H" --target flang --parallel 3
+fi
 F="$H/bin/flang"
 if [ ! -x "$F" ]; then
   ls -la "$H/bin"
@@ -74,6 +82,7 @@ du -h "$F" | tee "$D/reports/host-compiler-size.txt"
 xcrun otool -L "$F" | tee "$D/reports/host-compiler-dependencies.txt"
 cp "$S/llvm/LICENSE.TXT" "$D/licenses/LLVM-LICENSE.TXT"
 # Checkpoint the expensive host compiler, even if the runtime later fails.
+if [ "$phase" != resume ]; then
 mkdir -p "$PWD/fortran-host-compiler/bin"
 cp -L "$F" "$PWD/fortran-host-compiler/bin/flang"
 cp "$S/llvm/LICENSE.TXT" "$PWD/fortran-host-compiler/LICENSE.TXT"
@@ -83,6 +92,7 @@ printf '%s\n' 'llvm-project-22.1.8.src.tar.xz 922f1817a0df7b1489272d18134ee0087a
 # Artifact ZIP does not preserve Unix executable permissions; archive the checkpoint.
 tar -czf "$PWD/fortran-host-compiler.tar.gz" -C "$PWD" fortran-host-compiler
 shasum -a 256 fortran-host-compiler.tar.gz > fortran-host-compiler.tar.gz.sha256
+fi
 fi
 if [ "$phase" = bootstrap ]; then exit 0; fi
 test -x "$F"
@@ -94,7 +104,20 @@ grep -F -- '-module-dir' "$D/reports/flang-driver-help.txt"
 trap 'rc=$?; echo "ERROR at line $LINENO (exit $rc): $BASH_COMMAND" >&2; df -h . >&2; exit "$rc"' ERR
 # LLVM 22.1.8 generates builtin interfaces in flang/tools/f18, not Flang-RT.
 # Build the exact upstream module target once for the native host.
-cmake --build "$H" --target module_files --parallel 3
+if [ "$phase" = resume ]; then
+  # Avoid Ninja rebuilding Flang as a dependency of module_files.
+  hostmod="$H/include/flang"
+  mkdir -p "$hostmod"
+  hostsysroot="$(xcrun --sdk macosx --show-sdk-path)"
+  for name in "${modules[@]}"; do
+    "$F" --target=arm64-apple-macosx13.0 -isysroot "$hostsysroot" -cpp -fsyntax-only \
+      -I"$hostmod" -fintrinsic-modules-path "$hostmod" -module-dir "$hostmod" \
+      "$S/flang/module/$name.f90"
+    test -s "$hostmod/$name.mod"
+  done
+else
+  cmake --build "$H" --target module_files --parallel 3
+fi
 test -s "$H/include/flang/iso_c_binding.mod"
 # The pinned upstream runtime adds a macOS 10.7 minimum even on iOS.
 # Use the explicit CMake SDK and target deployment flags instead.
@@ -109,6 +132,8 @@ if s.count(old) != 1:
 p.write_text(s.replace(old,new))
 PY
 printf '%s\n' 'Removed upstream unconditional macOS minimum flag; CMake supplies each SDK deployment target.' > "$D/reports/source-patch.txt"
+python3 scripts/patch-flang-ios-execute.py "$S/flang-rt/lib/runtime/execute.cpp"
+printf '%s\n' 'iOS EXECUTE_COMMAND_LINE reports CMDSTAT=-1 (unsupported), or terminates with a genuine runtime error when CMDSTAT is absent; host path unchanged.' >> "$D/reports/source-patch.txt"
 # Actual allocatable arrays, matrix multiplication, formatted I/O, C ABI.
 cat > "$D/fixture.f90" <<'EOF'
 module scientific_probe
@@ -134,18 +159,42 @@ contains
     if (.not. ieee_is_finite(result) .or. c_double /= real64) status = 2
     deallocate(a,b,c)
   end subroutine
+  subroutine command_probe(expected, result) bind(C)
+    integer(c_int), value :: expected
+    integer(c_int), intent(out) :: result
+    integer :: cmd_status, exit_status
+    character(len=120) :: message
+    result = 0
+    exit_status = -99
+    message = ''
+    call execute_command_line('true', wait=.true., exitstat=exit_status, &
+        cmdstat=cmd_status, cmdmsg=message)
+    if (cmd_status /= expected) result = 1
+    if (expected == 0 .and. exit_status /= 0) result = 2
+    if (expected == -1 .and. (len_trim(message) == 0 .or. exit_status /= -99)) result = 3
+    if (expected == -1) then
+      message = ''
+      call execute_command_line('true', wait=.false., cmdstat=cmd_status, cmdmsg=message)
+      if (cmd_status /= -1 .or. len_trim(message) == 0) result = 4
+    end if
+  end subroutine
 end module
 EOF
 cat > "$D/fixture.c" <<'EOF'
 #include <math.h>
 #include <stdio.h>
 #include "ISO_Fortran_binding.h"
+#include <TargetConditionals.h>
 extern void solve_probe(double *, int *);
+extern void command_probe(int, int *);
 int main(void) {
     double result=0; int status=-1;
     solve_probe(&result,&status);
     printf("Fortran result=%.3f status=%d\n",result,status);
-    return status || fabs(result-54.0)>1e-10;
+    int command_status=-1;
+    command_probe(TARGET_OS_IOS ? -1 : 0, &command_status);
+    printf("Fortran command capability status=%d\n",command_status);
+    return status || fabs(result-54.0)>1e-10 || command_status;
 }
 EOF
 # Build host runtime first and execute real code, then build the two
@@ -258,6 +307,8 @@ LLVM Flang 22.1.8 built from checksum-pinned source, ARM64 host backend only.
 Matching Flang-RT sources with explicit Apple deployment targets and CPU intrinsic interfaces. Host Fortran allocatable arrays, matmul, formatted I/O
 and C interoperability executed; device and simulator ARM64 iOS 16 fixtures
 compiled and linked against their target static runtime with no unresolved symbols.
+iOS EXECUTE_COMMAND_LINE reports unsupported rather than launching a subprocess.
+Host command execution fixture ran; iOS error-path fixture cross-linked only.
 No simulator or physical iPhone execution; no complete SciPy build; no on-device compiler.
 EOF
 # build.log is still open; do not hash a file that is actively being appended.

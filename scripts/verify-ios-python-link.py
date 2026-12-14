@@ -65,6 +65,20 @@ if "BLI_SCIPY_PKG_CONFIG" in os.environ:
         fargs=["--target="+target,"-isysroot",sysroot,"-I"+mod,"-fintrinsic-modules-path",mod]
         flibs=["-L"+str(pathlib.Path(runtime).parent),"-lc++"]
         fframework=["-Wl,-F,"+str(slice_dir),"-Wl,-framework,Python"]
+        # Meson Fortran sanity checks on cross builds omit fortran_link_args.
+        # Make the target runtime search path and C++ runtime part of the
+        # compiler command, rather than relying on per-target linker options.
+        fc=[driver]+fargs+flibs
+        with tempfile.TemporaryDirectory() as tmp:
+            d=pathlib.Path(tmp)
+            src=d/"sanity_check_for_fortran.f90"
+            exe=d/"sanity_check_for_fortran_cross.exe"
+            src.write_text("program main\n  print *, 'Fortran executable link verified'\nend program main\n")
+            run(*fc,"-o",str(exe),str(src))
+            build=output("xcrun","vtool","-show-build",str(exe))
+            if not re.search(r"(?m)^\s*platform\s+"+expected+r"\s*$",build):
+                raise RuntimeError("Wrong Fortran sanity executable platform: "+build)
+            print("Meson-equivalent Fortran executable link verified:",build)
         with tempfile.TemporaryDirectory() as tmp:
             d=pathlib.Path(tmp)
             f=d/"probe.f90"; o=d/"probe.o"; c=d/"entry.c"; co=d/"entry.o"; so=d/"probe.dylib"
@@ -87,13 +101,13 @@ end subroutine
             run("xcrun","--sdk",sdk,"clang++","-target",target,"-isysroot",sysroot,"-dynamiclib",str(co),str(o),*blas,runtime,*flags,"-Wl,-undefined,error","-o",str(so))
             print("Fortran/OpenBLAS/Python target link verified:",output("xcrun","otool","-L",str(so)))
             fso=d/"flang-probe.dylib"
-            run(driver,*fargs,"-shared",str(co),str(o),*blas,*fframework,*flibs,"-Wl,-undefined,error","-o",str(fso))
+            run(*fc,"-shared",str(co),str(o),*blas,*fframework,"-Wl,-undefined,error","-o",str(fso))
             linked=output("xcrun","otool","-L",str(fso))
             if "Python.framework/Python" not in linked:
                 raise RuntimeError("Flang-linked module missing Python framework")
             print("Direct Flang target link verified:",linked)
-        config="[built-in options]\n"+"".join(k+" = "+repr(flags+[runtime,"-lc++"])+"\n" for k in ("c_link_args","cpp_link_args"))+"fortran_args = "+repr(fargs)+"\nfortran_link_args = "+repr(fframework+flibs)+"\n"
-        config+="[binaries]\nfortran = "+repr([driver]+fargs)+"\npkg-config = "+repr(pc)+"\n[properties]\nnumpy-include-dir = "+repr(inc)+"\n"
+        config="[built-in options]\n"+"".join(k+" = "+repr(flags+[runtime,"-lc++"])+"\n" for k in ("c_link_args","cpp_link_args"))+"fortran_args = "+repr(fargs)+"\nfortran_link_args = "+repr(fframework)+"\n"
+        config+="[binaries]\nfortran = "+repr(fc)+"\npkg-config = "+repr(pc)+"\n[properties]\nnumpy-include-dir = "+repr(inc)+"\n"
     else:
         config+="[binaries]\npkg-config = "+repr(pc)+"\n[properties]\nnumpy-include-dir = "+repr(inc)+"\n"
     print("SciPy native machine file:",pathlib.Path(os.environ["BLI_SCIPY_NATIVE_FILE"]).read_text())

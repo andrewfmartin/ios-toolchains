@@ -188,6 +188,10 @@ def settings(pkg,target,src,env):
                     libdir=driverroot/"lib/clang/22/lib/ios"
                     libdir.mkdir(parents=True)
                     (libdir/"libflang_rt.runtime.a").symlink_to(runtime)
+                    # The Darwin Flang driver also searches its adjacent lib/
+                    # directory directly. Expose the identical target archive
+                    # there, without introducing any macOS runtime.
+                    (driverroot/"lib/libflang_rt.runtime.a").symlink_to(runtime)
                     if not runtime.is_file() or not (mod/"iso_c_binding.mod").is_file():
                         raise RuntimeError("Incomplete target Fortran SDK")
                     vals.update(BLI_FLANG=str(driver),BLI_FLANG_MODULES=str(mod),BLI_FLANG_RUNTIME=str(runtime))

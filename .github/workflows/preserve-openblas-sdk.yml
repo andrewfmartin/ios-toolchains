@@ -1,0 +1,32 @@
+name: Preserve verified OpenBLAS SDK
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preserve-openblas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Preserve previously validated OpenBLAS SDK without rebuilding
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=science-openblas-c-49183275019-r1
+          asset=advanced-scipy-16705074516.zip
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$asset"
+            python3 scripts/stage-openblas-artifact.py "$asset"
+          else
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16705074516/zip" > "$asset"
+            python3 scripts/stage-openblas-artifact.py "$asset"
+            sha256sum "$asset" > SHA256SUMS
+            gh release create "$tag" "$asset" SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "OpenBLAS 0.3.34 LP64 C LAPACK iOS SDK" --notes "Exact original artifact 16705074516 from run 49183275019, built at commit 8cc21fb4af556e706e6187585277c96ba7d353c2. Release tag identifies the preservation workflow commit, not the original compilation commit. Host dgesv fixture passed; device and simulator cross-links passed. No SciPy wheels or iOS execution verified. Use scripts/stage-openblas-artifact.py to validate and stage only native SDK files."
+          fi

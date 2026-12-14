@@ -40,7 +40,7 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16705074516/zip" > "$asset"
             python3 scripts/stage-openblas-artifact.py "$asset"
             sha256sum "$asset" > SHA256SUMS
-            gh release create "$tag" "$asset" SHA256SUMS --repo "$GITHUB_REPOSITORY" --target 8cc21fb4af556e706e6187585277c96ba7d353c2 --prerelease --title "OpenBLAS 0.3.34 LP64 C LAPACK iOS SDK" --notes "Exact original artifact. Host dgesv fixture passed; device and simulator cross-links passed. No SciPy wheels or iOS execution verified. Use scripts/stage-openblas-artifact.py to validate and stage only native SDK files."
+            gh release create "$tag" "$asset" SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "OpenBLAS 0.3.34 LP64 C LAPACK iOS SDK" --notes "Exact original artifact 16705074516 from run 49183275019, built at commit 8cc21fb4af556e706e6187585277c96ba7d353c2. Release tag identifies the preservation workflow commit, not the original compilation commit. Host dgesv fixture passed; device and simulator cross-links passed. No SciPy wheels or iOS execution verified. Use scripts/stage-openblas-artifact.py to validate and stage only native SDK files."
           fi
   advanced:
     name: Advanced / ${{ matrix.package }}

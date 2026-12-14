@@ -10,7 +10,7 @@ jobs:
   flang:
     name: LLVM Flang and native iOS runtime
     runs-on: macos-26
-    timeout-minutes: 330
+    timeout-minutes: 360
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
     steps:

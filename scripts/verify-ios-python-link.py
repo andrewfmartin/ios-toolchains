@@ -64,6 +64,7 @@ if "BLI_SCIPY_PKG_CONFIG" in os.environ:
         runtime=os.environ["BLI_FLANG_RUNTIME"]
         fargs=["--target="+target,"-isysroot",sysroot,"-I"+mod,"-fintrinsic-modules-path",mod]
         flibs=["-L"+str(pathlib.Path(runtime).parent),"-lc++"]
+        fframework=["-Wl,-F,"+str(slice_dir),"-Wl,-framework,Python"]
         with tempfile.TemporaryDirectory() as tmp:
             d=pathlib.Path(tmp)
             f=d/"probe.f90"; o=d/"probe.o"; c=d/"entry.c"; co=d/"entry.o"; so=d/"probe.dylib"
@@ -85,7 +86,13 @@ end subroutine
             blas=shlex.split(output(pc,"--libs","openblas"))
             run("xcrun","--sdk",sdk,"clang++","-target",target,"-isysroot",sysroot,"-dynamiclib",str(co),str(o),*blas,runtime,*flags,"-Wl,-undefined,error","-o",str(so))
             print("Fortran/OpenBLAS/Python target link verified:",output("xcrun","otool","-L",str(so)))
-        config="[built-in options]\n"+"".join(k+" = "+repr(flags+[runtime,"-lc++"])+"\n" for k in ("c_link_args","cpp_link_args"))+"fortran_args = "+repr(fargs)+"\nfortran_link_args = "+repr(fargs+flags+flibs)+"\n"
+            fso=d/"flang-probe.dylib"
+            run(driver,*fargs,"-shared",str(co),str(o),*blas,*fframework,*flibs,"-Wl,-undefined,error","-o",str(fso))
+            linked=output("xcrun","otool","-L",str(fso))
+            if "Python.framework/Python" not in linked:
+                raise RuntimeError("Flang-linked module missing Python framework")
+            print("Direct Flang target link verified:",linked)
+        config="[built-in options]\n"+"".join(k+" = "+repr(flags+[runtime,"-lc++"])+"\n" for k in ("c_link_args","cpp_link_args"))+"fortran_args = "+repr(fargs)+"\nfortran_link_args = "+repr(fframework+flibs)+"\n"
         config+="[binaries]\nfortran = "+repr([driver]+fargs)+"\npkg-config = "+repr(pc)+"\n[properties]\nnumpy-include-dir = "+repr(inc)+"\n"
     else:
         config+="[binaries]\npkg-config = "+repr(pc)+"\n[properties]\nnumpy-include-dir = "+repr(inc)+"\n"

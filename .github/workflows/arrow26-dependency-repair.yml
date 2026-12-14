@@ -12,7 +12,32 @@ on:
 permissions:
   contents: read
 jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify exact preserved source archive and member inventory before Mac allocation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SDK: ${{ inputs.sdk }}
+        run: |
+          set -euo pipefail
+          gh release download science-arrow26-49190344902-r1 --repo "$GITHUB_REPOSITORY" --pattern arrow26-native-16709307668.zip
+          python3 scripts/stage-advanced-artifact.py arrow26 arrow26-native-16709307668.zip --stage
+          bash -n scripts/repair-arrow26-dependencies.sh
+          python3 -m py_compile scripts/repair-arrow26-bundled.py scripts/verify-ios-static-archives.py scripts/patch-arrow26-deployment.py
+          python3 scripts/repair-arrow26-bundled.py ".build/science/$TARGET_SDK/arrow26/lib/libarrow_bundled_dependencies.a" --sdk "$TARGET_SDK" --report arrow-preflight.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arrow-repair-preflight-${{ inputs.sdk }}
+          path: arrow-preflight.json
+          if-no-files-found: warn
   repair:
+    needs: preflight
     runs-on: macos-26
     timeout-minutes: 20
     env:

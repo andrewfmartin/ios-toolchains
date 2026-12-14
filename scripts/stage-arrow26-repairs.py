@@ -50,6 +50,31 @@ def fetch_candidate(repo,sdk,tag,folder):
     require(file_sha(f)==digest,"Repair artifact digest mismatch")
     return f,{"artifact_id":aid,"sha256":digest,"run_id":rid,"head_sha":run["head_sha"]}
 
+# Permanent release inputs are pinned independently of temporary artifact retention.
+PRESERVED={
+    "iphoneos": ("16800202714","45b04249e1287c9531858de0debe340a30a00f89fb70db95d6c316552c3ba326",49371537551,"ebf4e8b119f4e9326d1ff9a3fb0f0991fc8e16e2"),
+    "iphonesimulator": ("16809450484","156bbb747664c1a0e35bf8685f5132cdc1325b28966269943dca5848c2180c1e",49384589171,"f18fdad97d9408688deba69a8dfa0c796fc8fd48"),
+}
+
+def fetch_preserved(repo,sdk,tag,folder):
+    aid,digest,rid,head=PRESERVED[sdk]
+    require(os.environ.get("ARROW_"+tag+"_ARTIFACT",aid)==aid and
+            os.environ.get("ARROW_"+tag+"_SHA256",digest).lower()==digest,
+            "Input differs from approved permanent release")
+    release=f"science-arrow26-repair-{sdk}-{rid}-r1"
+    asset=f"arrow26-repair-{sdk}-success-{aid}.zip"
+    dest=folder/sdk
+    dest.mkdir()
+    for name in (asset,"SHA256SUMS","provenance.json"):
+        subprocess.run(["gh","release","download",release,"--repo",repo,"--pattern",name,"--dir",str(dest)],check=True)
+    f=dest/asset
+    require(file_sha(f)==digest,"Permanent repair ZIP digest mismatch")
+    require((dest/"SHA256SUMS").read_text()==f"{digest}  {asset}\n","Permanent checksum receipt mismatch")
+    receipt=json.loads((dest/"provenance.json").read_text())
+    for key,value in {"artifact_id":aid,"sha256":digest,"run_id":rid,"head_sha":head,"sdk":sdk,"original_release_sha256":ORIGINAL}.items():
+        require(receipt.get(key)==value,"Permanent provenance mismatch: "+key)
+    return f,receipt|{"release":release}
+
 def validate(original,path,sdk,platform,platform_name):
     with zipfile.ZipFile(path) as z:
         require(len(z.namelist())==len(set(z.namelist())) and z.testzip() is None,"Invalid repair ZIP")
@@ -88,7 +113,7 @@ def main():
         results={}
         with zipfile.ZipFile(asset) as z:
             for sdk,platform,pname,tag in TARGETS:
-                p,receipt=fetch_candidate(repo,sdk,tag,folder)
+                p,receipt=fetch_preserved(repo,sdk,tag,folder)
                 old=z.read("dist-science/arrow26/"+sdk+"/lib/"+LIB)
                 data,details=validate(old,p,sdk,platform,pname)
                 results[sdk]=(data,receipt|details)

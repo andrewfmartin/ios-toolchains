@@ -31,3 +31,8 @@ Maintain this ledger at each workflow review. Record new run IDs and artifacts; 
 
 ## Wheelhouse reference audit
 - P0: audit both preserved 35-package archives for RECORD integrity, exact installed path collisions, native reference candidates and metadata identity. Final framework layout, linker inputs, symbols, import execution and external providers remain outstanding. New Linux workflow wheelhouse-reference-audit.yml.
+
+## 21:02 UTC
+- Both Arrow permanent releases verified; simulator preservation run 49390986697. No rebuild.
+- Wheelhouse audit 49391543013 passed with zero inventory errors; artifact 16807533958. Native reference candidates still require full resolution.
+- Permanent Arrow release staging candidate pins both exact ZIP digests and provenance; advanced workflow defaults to PyArrow. Linux preflight and native builds pending.

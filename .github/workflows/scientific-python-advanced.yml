@@ -6,27 +6,31 @@ on:
         description: Scientific package to build
         required: true
         type: choice
-        default: scipy
+        default: pyarrow
         options:
           - scipy
           - pyarrow
           - both
       arrow_device_artifact:
-        description: Successful iphoneos repair artifact ID (PyArrow only)
+        description: Approved preserved iphoneos artifact ID (PyArrow only)
         required: false
         type: string
+        default: '16800202714'
       arrow_device_sha256:
         description: Exact iphoneos repair artifact SHA-256
         required: false
         type: string
+        default: '45b04249e1287c9531858de0debe340a30a00f89fb70db95d6c316552c3ba326'
       arrow_simulator_artifact:
-        description: Successful iphonesimulator repair artifact ID (PyArrow only)
+        description: Approved preserved iphonesimulator artifact ID (PyArrow only)
         required: false
         type: string
+        default: '16809450484'
       arrow_simulator_sha256:
         description: Exact iphonesimulator repair artifact SHA-256
         required: false
         type: string
+        default: '156bbb747664c1a0e35bf8685f5132cdc1325b28966269943dca5848c2180c1e'
 permissions:
   contents: read
 jobs:
@@ -84,7 +88,7 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16705074516/zip" > "$asset"
             python3 scripts/stage-openblas-artifact.py "$asset"
             sha256sum "$asset" > SHA256SUMS
-            gh release create "$tag" "$asset" SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "OpenBLAS 0.3.34 LP64 C LAPACK iOS SDK" --notes "Exact original artifact 16705074516 from run 49183275019, built at commit 8cc21fb4af556e706e6187585277c96ba7d353c2. Release tag identifies the preservation workflow commit, not the original compilation commit. Host dgesv fixture passed; device and simulator cross-links passed. No SciPy wheels or iOS execution verified. Use scripts/stage-openblas-artifact.py to validate and stage only native SDK files."
+            gh release create "$tag" "$asset" SHA256SUMS --repo "$GITHUB_REPOSITORY" --target main --prerelease --title "OpenBLAS 0.3.34 LP64 C LAPACK iOS SDK" --notes "Exact original artifact 16705074516 from run 49183275019, built at commit 8cc21fb4af556e706e6187585277c96ba7d353c2. Release tag identifies the preservation workflow commit, not the original compilation commit. Host dgesv fixture passed; device and simulator cross-links passed. No SciPy wheels or iOS execution verified. Use scripts/stage-openblas-artifact.py to validate and stage only native SDK files."
           fi
   advanced:
     needs: preflight

@@ -68,6 +68,17 @@ jobs:
           xcrun vtool -show-build /tmp/flang-relocation.o
       - name: Build matching intrinsic modules and runtimes without compiler bootstrap
         run: bash scripts/build-ios-fortran.sh resume
+      - name: Execute numerical and command failure fixtures on iOS simulator
+        timeout-minutes: 15
+        run: bash scripts/test-flang-simulator.sh
+      - name: Retain simulator test evidence independently
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flang-simulator-execution-evidence
+          path: fortran-simulator-validation/
+          if-no-files-found: warn
+          retention-days: 30
       - name: Retain runtime SDK and diagnostic reports
         if: always()
         uses: actions/upload-artifact@v4

@@ -169,25 +169,37 @@ contains
     message = ''
     call execute_command_line('true', wait=.true., exitstat=exit_status, &
         cmdstat=cmd_status, cmdmsg=message)
+    print *, 'Synchronous CMDSTAT=', cmd_status, ' CMDMSG=', trim(message)
     if (cmd_status /= expected) result = 1
     if (expected == 0 .and. exit_status /= 0) result = 2
     if (expected == -1 .and. (len_trim(message) == 0 .or. exit_status /= -99)) result = 3
     if (expected == -1) then
       message = ''
       call execute_command_line('true', wait=.false., cmdstat=cmd_status, cmdmsg=message)
+      print *, 'Asynchronous CMDSTAT=', cmd_status, ' CMDMSG=', trim(message)
       if (cmd_status /= -1 .or. len_trim(message) == 0) result = 4
     end if
+  end subroutine
+  subroutine command_fatal_probe() bind(C)
+    call execute_command_line('true')
   end subroutine
 end module
 EOF
 cat > "$D/fixture.c" <<'EOF'
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 #include "ISO_Fortran_binding.h"
 #include <TargetConditionals.h>
 extern void solve_probe(double *, int *);
 extern void command_probe(int, int *);
-int main(void) {
+extern void command_fatal_probe(void);
+int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--fatal-command") == 0) {
+        command_fatal_probe();
+        fprintf(stderr, "Command returned without the expected fatal diagnostic\n");
+        return 99;
+    }
     double result=0; int status=-1;
     solve_probe(&result,&status);
     printf("Fortran result=%.3f status=%d\n",result,status);

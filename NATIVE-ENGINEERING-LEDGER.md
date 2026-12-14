@@ -36,3 +36,8 @@ Maintain this ledger at each workflow review. Record new run IDs and artifacts; 
 - Both Arrow permanent releases verified; simulator preservation run 49390986697. No rebuild.
 - Wheelhouse audit 49391543013 passed with zero inventory errors; artifact 16807533958. Native reference candidates still require full resolution.
 - Permanent Arrow release staging candidate pins both exact ZIP digests and provenance; advanced workflow defaults to PyArrow. Linux preflight and native builds pending.
+
+## 21:05 UTC second pass
+- PyArrow 49392172568 Linux preflight and macOS staging passed; binding build running.
+- DuckDB diagnostics 49389643019 queued, no timeout confirmed.
+- Second-pass native reference review added: exact install names, loader-relative paths, ambiguous and missing candidates. Final app provider resolution and SDK symbol checks still mandatory.

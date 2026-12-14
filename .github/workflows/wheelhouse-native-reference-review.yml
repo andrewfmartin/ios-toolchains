@@ -1,0 +1,27 @@
+name: Second-pass wheelhouse native reference review (Linux)
+on:
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Retrieve exact successful inventory report
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16807533958/zip" > audit.zip
+          echo '2875eecb7509ccec4b81fa5fc854d0b789785b148a132358f5ab5393bf6e3b2f  audit.zip' | sha256sum -c -
+          unzip -p audit.zip wheelhouse-audit.json > wheelhouse-audit.json
+      - run: python3 scripts/native-audit/review_native_references.py wheelhouse-audit.json --output native-reference-review.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-reference-review
+          path: native-reference-review.json

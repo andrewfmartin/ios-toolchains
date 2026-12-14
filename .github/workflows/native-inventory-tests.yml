@@ -1,0 +1,18 @@
+name: Native Mach-O inventory self-tests (Linux)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/native-audit/**'
+      - '.github/workflows/native-inventory-tests.yml'
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s scripts/native-audit -v

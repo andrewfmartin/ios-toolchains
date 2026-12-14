@@ -19,3 +19,7 @@ Updated 2026-12-14 20:49 UTC. Evidence is scoped; a link pass is not runtime acc
 | P0 | Device acceptance / IPA | HOLD | All required gates, large files, signed packaging and device tests |
 
 Maintain this ledger at each workflow review. Record new run IDs and artifacts; never delete unresolved entries or mark a gate passed based solely on a build. This is an initial ledger, not an exhaustive audit of every historical run.
+
+## 20:52 UTC parallel work
+- Simulator Arrow repair now running (49384589171); DuckDB diagnostics queued (49389643019).
+- Linux Mach-O inventory candidate and synthetic tests added. This is not dependency closure: archive members, fat slices, rpath resolution, symbols and signature verification remain open. No IPA gate cleared.

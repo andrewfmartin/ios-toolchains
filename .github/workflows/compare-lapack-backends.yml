@@ -1,6 +1,15 @@
 name: Compare reference LAPACK and Apple Accelerate
 on:
   workflow_dispatch:
+    inputs:
+      backend:
+        description: Numerical backend to evaluate (Accelerate already validated)
+        type: choice
+        default: reference
+        options:
+          - reference
+          - accelerate
+          - both
 permissions:
   contents: read
   actions: read
@@ -13,7 +22,7 @@ jobs:
       fail-fast: false
       matrix:
         sdk: [iphoneos, iphonesimulator]
-        backend: [reference, accelerate]
+        backend: ${{ fromJSON(inputs.backend == 'both' && '["reference","accelerate"]' || inputs.backend == 'accelerate' && '["accelerate"]' || '["reference"]') }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
       SDK: ${{ matrix.sdk }}

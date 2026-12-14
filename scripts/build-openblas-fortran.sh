@@ -65,7 +65,7 @@ cmake -S "$W/src" -B "$W/build" -G Ninja \
   -DCMAKE_CXX_COMPILER="$(xcrun --sdk "$sdk" --find clang++)" \
   -DCMAKE_C_COMPILER_TARGET="$triple" -DCMAKE_CXX_COMPILER_TARGET="$triple" \
   -DCMAKE_Fortran_COMPILER="$driver" -DCMAKE_Fortran_COMPILER_TARGET="$triple" \
-  "-DCMAKE_Fortran_FLAGS=$f_flags" \
+  "-DCMAKE_Fortran_FLAGS=$f_flags" "-DCMAKE_EXE_LINKER_FLAGS=-L$(dirname "$runtime") -lc++" \
   -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
   "-DCMAKE_FIND_ROOT_PATH=$sysroot;$sdkroot" -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY \
   -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY \
@@ -87,7 +87,14 @@ if not any(pathlib.Path(e["file"]).name.lower()=="dgesv.c" for e in entries):
 print("Confirmed original Fortran DSYEV, DGESVD, ZHEEV and upstream optimized DGESV")
 PY
 cp "$W/build/CMakeCache.txt" "$R/CMakeCache.txt"
-cmake --build "$W/build" --parallel 4
+# Build the actual SDK target first. The default ALL target includes upstream
+# test executables even with BUILD_TESTING=OFF. Preserve the library before
+# separately testing it with the common fixture.
+cmake --build "$W/build" --target openblas_static --parallel 4
+test -s "$W/build/lib/libopenblas.a"
+stat -f '%z %N' "$W/build/lib/libopenblas.a" > "$R/built-archive-size.txt"
+mkdir -p "$P/lib"
+cp "$W/build/lib/libopenblas.a" "$P/lib/libopenblas.a"
 cmake --install "$W/build"
 lib="$P/lib/libopenblas.a"
 test -s "$lib"
@@ -107,6 +114,8 @@ xcrun --sdk "$sdk" clang++ -target "$triple" -isysroot "$sysroot" "$W/lapack-pro
 xcrun vtool -show-build "$P/lapack-probe" | tee "$R/target-link.txt"
 grep -E "platform[[:space:]]+$platform$" "$R/target-link.txt"
 xcrun otool -L "$P/lapack-probe" | tee "$R/dependencies.txt"
+stat -f '%z %N' "$P/lapack-probe" > "$R/linked-size.txt"
+find "$P" -name '*.a' -exec stat -f '%z %N' {} \; > "$R/archive-sizes.txt"
 mkdir -p "$P/licenses"
 cp "$W/src/LICENSE" "$P/licenses/OpenBLAS-LICENSE"
 printf '%s\n' "$revision" > "$P/source-revision.txt"

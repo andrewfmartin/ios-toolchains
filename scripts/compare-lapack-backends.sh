@@ -36,7 +36,8 @@ case "$backend" in
     -DCMAKE_INSTALL_PREFIX="$P" -DCMAKE_INSTALL_LIBDIR=lib \
     -DCMAKE_C_COMPILER="$(xcrun --sdk "$sdk" --find clang)" -DCMAKE_C_COMPILER_TARGET="$triple" \
     -DCMAKE_Fortran_COMPILER="$driver" -DCMAKE_Fortran_COMPILER_TARGET="$triple" "-DCMAKE_Fortran_FLAGS=$flags" \
-    -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
+    -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_TRY_COMPILE_TARGET_TYPE=EXECUTABLE \
+    "-DCMAKE_EXE_LINKER_FLAGS=-L$(dirname "$runtime") -lc++" \
     -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF -DBUILD_INDEX64=OFF -DBUILD_DEPRECATED=ON \
     -DUSE_OPTIMIZED_BLAS=OFF -DUSE_OPTIMIZED_LAPACK=OFF -DCBLAS=ON -DLAPACKE=ON \
     -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
@@ -46,7 +47,10 @@ entries=json.loads(pathlib.Path(sys.argv[1]).read_text())
 names={pathlib.Path(x["file"]).name.lower() for x in entries if sys.argv[2] in x.get("command","")}
 assert {"dgesv.f","dsyev.f","dgesvd.f","zgesv.f","dgemm.f"} <= names
 PY
+  # CBLAS and LAPACKE remain enabled. The executable try-compile allows
+  # CMake FortranCInterface to inspect real linked symbols rather than an archive.
   cmake --build "$W/build" --parallel 4
+  find "$W/build" -name '*.a' -exec stat -f '%z %N' {} \; > "$R/built-archive-sizes.txt"
   cmake --install "$W/build"
   libs=("$P/lib/liblapack.a" "$P/lib/libblas.a")
   for lib in "${libs[@]}"; do test -s "$lib"; xcrun lipo "$lib" -verify_arch arm64; done

@@ -21,8 +21,17 @@ jobs:
           command -v ninja
           df -h .
           bash -n scripts/build-ios-fortran.sh
-      - name: Bootstrap minimal Flang and build matching runtime fixtures
-        run: bash scripts/build-ios-fortran.sh
+      - name: Bootstrap minimal host Flang
+        run: bash scripts/build-ios-fortran.sh bootstrap
+      - name: Retain completed host compiler checkpoint
+        uses: actions/upload-artifact@v4
+        with:
+          name: flang-22.1.8-arm64-host-compiler-checkpoint
+          path: fortran-host-compiler/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Build target runtimes and intrinsic modules before fixtures
+        run: bash scripts/build-ios-fortran.sh runtime
       - name: Retain runtime SDK and diagnostic reports
         if: always()
         uses: actions/upload-artifact@v4

@@ -4,7 +4,9 @@ cd "$(dirname "$0")/.."
 W="$PWD/.build/fortran"
 D="$PWD/fortran-sdk"
 mkdir -p "$W" "$D/reports" "$D/licenses"
-exec > >(tee "$D/reports/build.log") 2>&1
+exec > >(tee -a "$D/reports/build.log") 2>&1
+phase="${1:-all}"
+case "$phase" in bootstrap|runtime|all) ;; *) exit 2;; esac
 version=22.1.8
 base=https://github.com/llvm/llvm-project/releases/download/llvmorg-$version
 fetch() {
@@ -12,6 +14,10 @@ fetch() {
   curl --proto '=https' --proto-redir '=https' -fL --retry 3 "$base/$file" -o "$W/$file"
   printf '%s  %s\n' "$digest" "$W/$file" | shasum -a 256 -c -
 }
+H="$W/host-build"
+S="$W/src"
+F="$H/bin/flang"
+if [ "$phase" != runtime ]; then
 # Build only the native ARM64 host Flang compiler and its required projects
 # from the exact source that supplies the target runtime.
 fetch llvm-project-22.1.8.src.tar.xz 922f1817a0df7b1489272d18134ee0087a8b068828f87ac63b9861b1a9965888
@@ -47,6 +53,17 @@ xcrun lipo "$F" -verify_arch arm64
 du -h "$F" | tee "$D/reports/host-compiler-size.txt"
 xcrun otool -L "$F" | tee "$D/reports/host-compiler-dependencies.txt"
 cp "$S/llvm/LICENSE.TXT" "$D/licenses/LLVM-LICENSE.TXT"
+# Checkpoint the expensive host compiler, even if the runtime later fails.
+mkdir -p "$PWD/fortran-host-compiler/bin"
+cp -L "$F" "$PWD/fortran-host-compiler/bin/flang"
+cp "$S/llvm/LICENSE.TXT" "$PWD/fortran-host-compiler/LICENSE.TXT"
+cp "$D/reports/flang-version.txt" "$PWD/fortran-host-compiler/"
+(cd "$PWD/fortran-host-compiler"; shasum -a 256 bin/flang LICENSE.TXT flang-version.txt > SHA256SUMS)
+fi
+if [ "$phase" = bootstrap ]; then exit 0; fi
+test -x "$F"
+test -d "$S/runtimes"
+trap 'rc=$?; echo "ERROR at line $LINENO (exit $rc): $BASH_COMMAND" >&2; df -h . >&2; exit "$rc"' ERR
 # Actual allocatable arrays, matrix multiplication, formatted I/O, C ABI.
 cat > "$D/fixture.f90" <<'EOF'
 module scientific_probe
@@ -92,8 +109,6 @@ for sdk in macosx iphoneos iphonesimulator; do
   if [ "$sdk" = macosx ]; then prefix="$W/host-runtime"; fi
   build="$W/$sdk-build"
   mkdir -p "$prefix" "$W/$sdk-test"
-  (cd "$W/$sdk-test"; "$F" --target="$triple" -isysroot "$sysroot" -O2 -c "$D/fixture.f90" -o fixture.o)
-  xcrun vtool -show-build "$W/$sdk-test/fixture.o" | tee "$D/reports/$sdk-object.txt"
   extra=()
   if [ "$sdk" != macosx ]; then
     extra+=(-DCMAKE_SYSTEM_NAME=iOS -DCMAKE_SYSTEM_PROCESSOR=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0)
@@ -117,6 +132,17 @@ for sdk in macosx iphoneos iphonesimulator; do
     -DCMAKE_POSITION_INDEPENDENT_CODE=ON "${extra[@]}"
   cmake --build "$build" --parallel 3
   cmake --install "$build"
+  # Upstream generates target-dependent intrinsic modules in the runtime build.
+  # Locate a single installed module directory and explicitly pass it to Flang.
+  find "$prefix" -type f -name '*.mod' -print | tee "$D/reports/$sdk-modules.txt"
+  module="$(find "$prefix" -type f -name iso_c_binding.mod -print)"
+  if [ ! -f "$module" ]; then
+    echo "Expected one installed iso_c_binding.mod for $sdk" >&2
+    exit 1
+  fi
+  moddir="$(dirname "$module")"
+  (cd "$W/$sdk-test"; "$F" --target="$triple" -isysroot "$sysroot" -fintrinsic-module-path "$moddir" -O2 -c "$D/fixture.f90" -o fixture.o)
+  xcrun vtool -show-build "$W/$sdk-test/fixture.o" | tee "$D/reports/$sdk-object.txt"
   runtime="$(find "$prefix" -type f -name 'libflang_rt.runtime.a' -print)"
   if [ ! -f "$runtime" ]; then find "$prefix" -type f; echo "Missing unique Flang runtime archive" >&2; exit 1; fi
   xcrun lipo "$runtime" -verify_arch arm64

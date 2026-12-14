@@ -1,0 +1,37 @@
+name: Assemble unified advanced scientific wheelhouse
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Assemble and verify pinned wheels without recompiling
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install packaging==25.0
+          .venv/bin/python scripts/extend-scientific-wheelhouse.py
+      - name: Publish unified device and simulator archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd unified-closure
+          zip -q -0 -r scientific-python-iphoneos.zip arm64_iphoneos
+          zip -q -0 -r scientific-python-iphonesimulator.zip arm64_iphonesimulator
+          sha256sum scientific-python-*.zip closure.json > SHA256SUMS
+          gh release create "science-python-unified-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" scientific-python-*.zip closure.json SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Unified advanced scientific Python wheelhouse" --notes "Exact previous 32-package closure plus native Fortran SciPy, PyArrow and Nanoarrow. Separate device and simulator archives. Metadata closure only; no physical-device execution."
+      - name: Retain closure evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unified-scientific-closure
+          path: unified-closure/closure.json
+          if-no-files-found: warn

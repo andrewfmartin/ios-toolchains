@@ -1,0 +1,105 @@
+[
+  {
+    "id": 49396240300,
+    "revision": "4130ef3fe50ba360b4040850453557eebed1dea5",
+    "result": "failure",
+    "name": "Public Apple SDK and Python provider verification",
+    "artifacts": [
+      {
+        "name": "sdk-provider-audit",
+        "id": 16810827675,
+        "digest": "sha256:9d3e61195015f9ccc01e2c64bd04f2077837410cb4f19e8a2d4e790ba6eca4cf"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49396240300"
+  },
+  {
+    "id": 49463684758,
+    "revision": "e05b332ebd6b31c323e8aaec977235cadd59610f",
+    "result": "failure",
+    "name": "DuckDB runtime diagnostics (preserved SDK, no IPA)",
+    "artifacts": [
+      {
+        "name": "duckdb-runtime-diagnostics",
+        "id": 16844380605,
+        "digest": "sha256:9ebe3491c8f84e8f5dae53da209ba9a6e33c3fe3e155b2767d6e2407a6416a2d"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49463684758"
+  },
+  {
+    "id": 49464395047,
+    "revision": "22640b6e8e1d4b1dd14e1a860ac8c90beb45a382",
+    "result": "failure",
+    "name": "Public DuckDB static registration probe",
+    "artifacts": [
+      {
+        "name": "duckdb-static-registration-probe",
+        "id": 16844381208,
+        "digest": "sha256:99b11456697a288c2f9e974a18bf12427be68c979f36ef1caaf8363251e23e73"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49464395047"
+  },
+  {
+    "id": 49468845822,
+    "revision": "9329a4efe383045c5c735c3f217525bcce3ae8b9",
+    "result": "failure",
+    "name": "Scientific runtime ownership and ordinals",
+    "artifacts": [
+      {
+        "name": "ownership-iphoneos",
+        "id": 16846770113,
+        "digest": "sha256:5b00b7204b2431d54bf57ce2d799e05c34caf1e5ec34af8af79a9cc9f116d0d8"
+      },
+      {
+        "name": "ownership-iphonesimulator",
+        "id": 16845891173,
+        "digest": "sha256:1385c3965001fdc84e34191c391d1dd3e65020f6c1699d730740dac39df8162a"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49468845822"
+  },
+  {
+    "id": 49469044416,
+    "revision": "3ca993fe003469b6175e7b07e3912200bf2d2373",
+    "result": "success",
+    "name": "Pinned upstream Node framework audit",
+    "artifacts": [
+      {
+        "name": "node-provider-audit",
+        "id": 16846241872,
+        "digest": "sha256:090d1daf19bd9596fcd58f819c1ee663b9393290f80675b6f469304be815c77d"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49469044416"
+  },
+  {
+    "id": 49469824099,
+    "revision": "ecbab86bcd8ecf650b56926e200546f119fca755",
+    "result": "failure",
+    "name": "Standalone scientific simulator acceptance",
+    "artifacts": [
+      {
+        "name": "science-simulator-evidence",
+        "id": 16847131328,
+        "digest": "sha256:fb31067d4618dd71ccd77e22672ae76b799fc409ee1fe8209055ad47151b8f21"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49469824099"
+  },
+  {
+    "id": 49471293879,
+    "revision": "b96d527f8d7fbd6b9cd62f8d6e31373812565132",
+    "result": "failure",
+    "name": "Spatial only",
+    "artifacts": [
+      {
+        "name": "science-simulator-evidence",
+        "id": 16848020355,
+        "digest": "sha256:1315acc8303412dccfc1d99d35e232bb8aa8971376c1cc04784908a6770e0df4"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49471293879"
+  }
+]

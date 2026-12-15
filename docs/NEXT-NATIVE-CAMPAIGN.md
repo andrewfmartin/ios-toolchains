@@ -1,5 +1,5 @@
 # Next native campaign
-Baseline: 297893484f5c78a3821192ed1e8306c8be5ed5cb. No IPA or private Actions. Preserve evidence first using preserve-native-evidence.yml. Do not rebuild unchanged Arrow, PyArrow, DuckDB or Node inputs.
+Baseline: 297893484f5c78a3821192ed1e8306c8be5ed5cb. No IPA or private Actions. Six successful evidence releases verified in run 49556430086. PyArrow permanent retrieval and 418-symbol closure reverified in 49557675230. Do not rebuild unchanged Arrow, PyArrow, DuckDB or Node inputs.
 ## Deep engineering only
 - Scientific ownership: inspect actual duplicated symbols and state; decide canonical provider boundaries and ABI before targeted rebuilds. OpenMP unresolved.
 - PROJ: trace always_xy axis normalization and compare explicit CRS84, native EPSG axis order and inverse transforms. Do not mask failure with special-case helper.
@@ -7,3 +7,12 @@ Baseline: 297893484f5c78a3821192ed1e8306c8be5ed5cb. No IPA or private Actions. P
 - Final Apple SDK reexports, rpaths, signed framework mapping and device acceptance remain open.
 ## Inputs
 See preservation-pins.json and native-run-register.json for exact evidence. Historical 418 Arrow findings resolved only for corrected wheels. Science groups passed separately, not concurrent. No authorization issued.
+
+## Permanent inputs
+- PyArrow: native-evidence-49467624991-r1
+- Wheelhouse: native-evidence-49470062528-r1
+- DuckDB: native-evidence-49466773809-r1
+- CPython: native-evidence-49467811699-r1
+- Node: native-evidence-49470432165-r1
+- Arrow closure: native-evidence-49470357843-r1
+Historical failed diagnostics are separate, never acceptance evidence. Run preserve-native-diagnostics.yml before migrating historical consumers.

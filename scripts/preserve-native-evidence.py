@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Preserve exact successful Actions evidence, never authorize a release."""
-import hashlib,json,os,pathlib,subprocess,tempfile,zipfile
+import argparse,hashlib,json,os,pathlib,subprocess,tempfile,zipfile
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 REPO="andrewfmartin/ios-toolchains"
 def gh(*args,**kwargs):
@@ -13,10 +13,14 @@ def require(ok,msg):
     if not ok:raise RuntimeError(msg)
 def main():
     require(os.environ.get("GITHUB_REPOSITORY")==REPO and os.environ.get("GITHUB_REF")=="refs/heads/main","public main only")
-    for pin in json.loads((ROOT/"docs/preservation-pins.json").read_text()):
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--diagnostics",action="store_true")
+    args=parser.parse_args()
+    manifest="diagnostic-preservation-pins.json" if args.diagnostics else "preservation-pins.json"
+    for pin in json.loads((ROOT/"docs"/manifest).read_text()):
         run=api(f"repos/{REPO}/actions/runs/{pin['id']}")
-        require(run["conclusion"]=="success" and run["head_sha"]==pin["revision"],"run mismatch")
-        tag=f"native-evidence-{pin['id']}-r1"
+        require(run["conclusion"]==pin["result"] and pin["result"] in (("success","failure") if args.diagnostics else ("success",)) and run["head_sha"]==pin["revision"],"run mismatch")
+        tag=f"native-{'diagnostic' if args.diagnostics else 'evidence'}-{pin['id']}-r1"
         with tempfile.TemporaryDirectory() as tmp:
             root=pathlib.Path(tmp); assets=[]
             existing=subprocess.run(["gh","release","view",tag,"--repo",REPO],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0

@@ -1,0 +1,31 @@
+name: Public isolated CMake strict link probe
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: [iphoneos, iphonesimulator]
+    runs-on: macos-26
+    timeout-minutes: 12
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify toolchain and probe effective link rules
+        run: |
+          set -euo pipefail
+          xcodebuild -version | grep -Fx 'Xcode 26.4.1'
+          cmake --version
+          ninja --version
+          bash scripts/native-audit/cmake-link-probe.sh "${{ matrix.sdk }}" report
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cmake-link-probe-${{ matrix.sdk }}
+          path: report/

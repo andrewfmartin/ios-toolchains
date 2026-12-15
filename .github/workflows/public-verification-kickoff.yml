@@ -1,0 +1,55 @@
+name: Public parallel verification kickoff (no IPA)
+on:
+  workflow_dispatch:
+    inputs:
+      apple_probes:
+        description: Run isolated Apple SDK and DuckDB probes
+        type: boolean
+        default: true
+permissions:
+  actions: write
+  contents: read
+concurrency:
+  group: public-verification-kickoff
+  cancel-in-progress: false
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      APPLE_PROBES: ${{ inputs.apple_probes }}
+    steps:
+      - name: Dispatch independent public verification lanes
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = andrewfmartin/ios-toolchains
+          test "$GITHUB_REF" = refs/heads/main
+          failed=0
+          launch() {
+            local workflow="$1" active
+            if ! active=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$workflow" --branch main --limit 100 --json status --jq '[.[] | select(.status != "completed")] | length'); then
+              echo "QUERY FAILED $workflow" | tee -a "$GITHUB_STEP_SUMMARY"
+              failed=1; return
+            fi
+            if [[ "$active" != 0 ]]; then
+              echo "SKIP active $workflow" | tee -a "$GITHUB_STEP_SUMMARY"; return
+            fi
+            if gh workflow run "$workflow" --repo "$GITHUB_REPOSITORY" --ref main; then
+              echo "DISPATCHED $workflow" | tee -a "$GITHUB_STEP_SUMMARY"
+            else
+              echo "DISPATCH FAILED $workflow" | tee -a "$GITHUB_STEP_SUMMARY"; failed=1
+            fi
+          }
+          launch public-interchange-contract.yml
+          launch public-sdk-reconciliation.yml
+          launch public-historical-reconciliation.yml
+          launch public-runtime-fixtures.yml
+          launch public-provider-contracts.yml
+          if [[ "$APPLE_PROBES" == true ]]; then
+            launch public-cmake-link-probe.yml
+            launch duckdb-runtime-diagnostics.yml
+          fi
+          echo 'Dispatch is not acceptance. No Arrow rebuild, PyArrow full build, private workflow or IPA.' >> "$GITHUB_STEP_SUMMARY"
+          exit "$failed"

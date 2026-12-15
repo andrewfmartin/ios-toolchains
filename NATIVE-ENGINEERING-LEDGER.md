@@ -223,3 +223,97 @@ Public Linux preservation run 49556430086 succeeded. All six native-evidence-<ru
 14:14 UTC: diagnostic preservation run 49558303601 succeeded, all seven releases verified. Historical SDK reconciliation and Arrow closure now consume permanent diagnostic ZIP with unchanged SHA. Direct preserved wheelhouse Linux verification added, pending execution. No native rebuild or private runner.
 
 14:24 UTC: direct preserved wheelhouse verification 49560749203 passed all outer/inner checksums, zero inventory errors; historical SDK reconciliation 49560768558 passed. Exact artifact receipts appended to native-run-register.json. No release authorization.
+
+## Linux follow-up, 2026-12-15
+
+**HOLD.** Public baseline ae081009d709c1da43472e24e07ca59ff8a95e0a.
+The [run register](docs/native-run-register.json) appends 27 workflow runs
+with full source revisions, run and workflow IDs, results and 27 diagnostic
+artifact IDs and SHA-256 receipts. Each run link refers to its exact revision.
+These Linux controls grant no execution authority. This pass used no Apple
+runner, rebuilt no preserved SDK and produced no application package.
+
+### What owns native state
+
+[49574343260](https://github.com/andrewfmartin/ios-toolchains/actions/runs/49574343260)
+failed on both targets. Each contained 263 Mach-O images and 19 findings.
+Comparable state and symbol visibility agreed across slices. Repeated named
+writable or thread-local candidates included 15 OpenBLAS, 587 HDF5, 257 PROJ,
+seven GEOS and one GDAL name. Local definitions are evidence of possible
+independent state, not evidence of public exports. For example, H5E_ALIGNMENT_g
+appeared in ten images. OpenMP ownership remains unproven. Preserve the existing
+successful numerical artifacts. Check BLAS, Fortran and OpenMP together at
+final integration.
+
+[49584102607](https://github.com/andrewfmartin/ios-toolchains/actions/runs/49584102607)
+at 76ae65308812bc4af3609d23245ffa381db5a505 passed. Job 152683198435 checked
+both preserved slices, outer and inner digests, 349 core, nine high-level and
+97 NetCDF objects per target. Every one of 180 distinct NetCDF HDF5 references
+maps to a unique strong provider. There are 3,931 strong HDF5 definitions and
+nine tentative common data names. The two archives must be linked into one
+owner. The existing h5py and netCDF4 consumers still duplicate state. HDF5
+1.14.6 has deflate enabled and thread safety disabled. Serialize the entire
+dependency across callers, including open, teardown and failure recovery.
+NetCDF 4.9.3 has DAP, NCZarr, byte range and parallel access disabled.
+
+Host job 152683199251 loaded one HDF5 1.10.10 and one NetCDF 4.9.2 library.
+Four callers shared one mutex for 64 compressed NetCDF creations, HDF5 level
+and data readbacks, missing variable errors, reopens and zero remaining file
+objects. The host HDF5 library was thread-safe. This validates the serialized
+control and cleanup protocol only. Apple linkage, provider identity and
+execution remain separate requirements.
+
+### Projection normalization and the database trap
+
+- 49575179372 passed state parity. Its original 9.8.1 coordinate result is
+  **withdrawn as target database evidence**. 49582322424 found that a fresh
+  context could not resolve EPSG:4326. Reproduction showed the original main
+  thread used its bundled 9.8.1 layout 1.6 database despite displaying the
+  configured target path. A new thread had no database. [49582781006](https://github.com/andrewfmartin/ios-toolchains/actions/runs/49582781006)
+  passed by explicitly rejecting this mismatch for each archived database.
+- 49575944933 reproduced the axis failure with pyproj 3.8.0 and PROJ 9.6.2
+  statically linked into separate Linux extensions. Longitude 10 and latitude
+  20 produced (2226389.82, 1118889.97). Directly relinking hidden static code
+  did not publish the required C API. 49576724402 passed using one upstream
+  shared Linux library. No coordinate swapping workaround was added.
+- 49577932086 failed on an argument name and 49579241027 identified a missing
+  experimental header. [49579985755](https://github.com/andrewfmartin/ios-toolchains/actions/runs/49579985755)
+  passed ARM64 freestanding compilation, platform and symbol checks for both
+  preserved 216-member archives and all ten upstream Cython callers. The
+  generated C facade has 286 PROJ and 21 geodesic entries. The 286 original
+  PROJ definitions are private externals. The prefixed typed functions leave
+  those original definitions intact. The candidate wheel builder checks a
+  single shared image, Python and PROJ ordinals, suffixes, database digest
+  and provider identity. It has not been linked with an Apple SDK.
+- 49580320700 passed the Linux static-to-shared forwarding test. After the
+  database discrepancy, [49582779661](https://github.com/andrewfmartin/ios-toolchains/actions/runs/49582779661)
+  job 152678493379 validated a single mapped libproj_shared.so and live PROJ
+  9.6.2, database layout 1.5 and EPSG v12.013 on the main thread and four
+  workers. Database SHA-256 was 8553ee5421a734e42c47f8e4265793ef9ac960df04d81cad56ba136de1602290.
+  Normalized (10, 20) gave (1113194.9079327357, 2273030.9269876895) and
+  inverted to (10, 20). Asymmetric inputs, native axis order, CRS84 and
+  128 concurrent inverse and geodesic checks passed with networking disabled.
+  The host experiment compiled Linux sources for a distinct linkage hypothesis.
+  It did not rebuild an Apple archive. GDAL and pyogrio still need coordinated
+  PROJ ownership, GEOS ABI checks and simultaneous target execution.
+
+### Scheduling and strict linkage
+
+[Plan 49581939378](https://github.com/andrewfmartin/ios-toolchains/actions/runs/49581939378)
+identified ten reusable results, one unchanged ownership failure and two
+changed lanes. [Kickoff 49582285725](https://github.com/andrewfmartin/ios-toolchains/actions/runs/49582285725)
+dispatched only those two in parallel. The new database stress test exposed
+the failure above. [Arrow closure 49582323684](https://github.com/andrewfmartin/ios-toolchains/actions/runs/49582323684)
+verified the migration to permanent input archives. Each corrected wheel
+exposed 11,084 Arrow runtime symbols and all 209 historical lookups per
+target selected the canonical provider. This reconciles the 418 historical
+references for the corrected wheels. It does not settle final application
+rpaths, SDK reexports or unrelated dependency ownership.
+
+For a read-only plan with exact inputs use
+`gh workflow run public-verification-kickoff.yml -R andrewfmartin/ios-toolchains --ref main -f plan_only=true -f apple_probes=false`.
+[Workflow](https://github.com/andrewfmartin/ios-toolchains/actions/workflows/public-verification-kickoff.yml?query=branch%3Amain).
+The decision artifact distinguishes active, unchanged, pending and blocked
+lanes. The storage audit now also runs on changes to its inputs.
+Consolidate changed Apple probes later. Do not use a successful inventory,
+Linux execution or an isolated simulator receipt to authorize release.

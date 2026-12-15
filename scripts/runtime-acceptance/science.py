@@ -47,12 +47,21 @@ def geo():
     db = (package/"proj_dir/share/proj/proj.db").resolve(strict=True)
     assert db.is_file() and db.is_relative_to(pathlib.Path(sys.executable).resolve().parent)
     os.environ["PROJ_DATA"]=os.environ["PROJ_LIB"]=str(db.parent)
-    from pyproj import Transformer, network, datadir, proj_version_str
+    import hashlib, warnings
+    with db.open("rb") as source:
+        if hashlib.file_digest(source, "sha256").hexdigest() != "8553ee5421a734e42c47f8e4265793ef9ac960df04d81cad56ba136de1602290":
+            raise ValueError("unexpected projection database digest")
+    warnings.filterwarnings("error", message=".*unable to set PROJ database path.*")
+    from pyproj import Transformer, network, datadir, database, proj_version_str
     datadir.set_data_dir(str(db.parent))
     network.set_network_enabled(False)
     assert not network.is_network_enabled()
     assert pathlib.Path(datadir.get_data_dir()).resolve()==db.parent
-    print("PROJ",proj_version_str,db,flush=True)
+    live = tuple(database.get_database_metadata(k) for k in
+                 ("PROJ.VERSION", "DATABASE.LAYOUT.VERSION.MAJOR", "DATABASE.LAYOUT.VERSION.MINOR", "EPSG.VERSION"))
+    if proj_version_str != "9.6.2" or live != ("9.6.2", "1", "5", "v12.013"):
+        raise ValueError(f"wrong live projection database {live}")
+    print("PROJ",proj_version_str,db,live,flush=True)
     transformer=Transformer.from_crs(4326,3857,always_xy=True)
     raw=transformer.transform(10.0,20.0,errcheck=True)
     print("EPSG always_xy diagnostic",transformer.definition,raw,flush=True)

@@ -7,6 +7,8 @@ import os
 from pathlib import Path
 import sqlite3
 import tempfile
+import sys
+import warnings
 import zipfile
 
 
@@ -16,6 +18,45 @@ def database():
         with zipfile.ZipFile(io.BytesIO(outer.read(name))) as wheel:
             data = wheel.read("pyproj/proj_dir/share/proj/proj.db")
     return data
+
+
+KEYS = ("PROJ.VERSION", "DATABASE.LAYOUT.VERSION.MAJOR", "DATABASE.LAYOUT.VERSION.MINOR", "EPSG.VERSION")
+
+
+def live_database(pyproj):
+    return tuple(pyproj.database.get_database_metadata(k) for k in KEYS)
+
+
+def require_context(pyproj, metadata):
+    actual = live_database(pyproj)
+    if actual != tuple(metadata[k] for k in KEYS) or pyproj.network.is_network_enabled():
+        raise ValueError(f"wrong live PROJ context: {actual}")
+    return actual
+
+
+def incompatible_control(pyproj, folder, metadata):
+    # A newer bundled binding retains its old main-thread database when a
+    # lower layout is refused. The configured directory alone cannot prove use.
+    from concurrent.futures import ThreadPoolExecutor
+    if pyproj.proj_version_str != "9.8.1" or pyproj.__version__ != "3.8.0":
+        raise ValueError("wrong negative control")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        pyproj.datadir.set_data_dir(str(folder))
+        pyproj.network.set_network_enabled(False)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            fresh = pool.submit(live_database, pyproj).result()
+        main = live_database(pyproj)
+    print("Negative control, configured", pyproj.datadir.get_data_dir(), "main", main, "fresh", fresh)
+    if (main != ("9.8.1", "1", "6", "v12.029") or fresh != (None,)*4 or
+            not any("unable to set PROJ database path" in str(w.message) for w in caught)):
+        raise ValueError("unexpected incompatible binding behavior")
+    try:
+        require_context(pyproj, metadata)
+    except ValueError:
+        print("Rejected incompatible live database. No transform accepted.")
+        return
+    raise ValueError("wrong database accepted")
 
 
 def verify(Transformer):
@@ -53,6 +94,12 @@ if __name__ == "__main__":
         print("database", hashlib.sha256(data).hexdigest(), json.dumps(metadata, sort_keys=True))
         os.environ.update(PROJ_NETWORK="OFF", PROJ_LIB=name, PROJ_DATA=name, PROJ_USER_WRITABLE_DIRECTORY=name)
         import pyproj
+        if sys.argv[1:] == ["--expect-rejection"]:
+            incompatible_control(pyproj, folder, metadata)
+            sys.exit(0)
+        if sys.argv[1:]:
+            raise ValueError("unknown arguments")
+        warnings.filterwarnings("error", message=".*unable to set PROJ database path.*")
         pyproj.datadir.set_data_dir(name)
         pyproj.network.set_network_enabled(False)
         if pyproj.network.is_network_enabled() or Path(pyproj.datadir.get_data_dir()).resolve() != folder:
@@ -62,6 +109,7 @@ if __name__ == "__main__":
             raise ValueError("unexpected binding or database version")
         if os.getenv("EXPECT_PROJ") and pyproj.proj_version_str != os.environ["EXPECT_PROJ"]:
             raise ValueError("Unexpected linked PROJ version")
+        print("Active database", require_context(pyproj, metadata))
         verify(pyproj.Transformer)
         from concurrent.futures import ThreadPoolExecutor
         from threading import Barrier
@@ -69,6 +117,7 @@ if __name__ == "__main__":
 
         def worker(index):
             ready.wait(timeout=20)
+            require_context(pyproj, metadata)
             geod = pyproj.Geod(ellps="WGS84")
             for i in range(32):
                 lon, lat = 5. + index, 20. + i
@@ -79,7 +128,7 @@ if __name__ == "__main__":
                     raise ValueError("concurrent inverse or geodesic result")
                 if pyproj.network.is_network_enabled():
                     raise ValueError("network enabled in worker")
-            return index
+            return index, require_context(pyproj, metadata)
 
         with ThreadPoolExecutor(max_workers=4) as pool:
             print("concurrent projection and geodesic checks", list(pool.map(worker, range(4))))

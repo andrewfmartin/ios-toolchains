@@ -7,3 +7,6 @@
 - Implement one engine per workflow. Use manual dispatch, least privileges, standard runners and no release publishing by default.
 - Test native behavior, cross-link each platform, verify actual device separately. Do not describe a recipe as a working device runtime before device tests.
 - Keep outputs outside Git history. Do not commit generated SDKs or private information.
+
+## Runner fallback
+Follow [docs/APPLE-RUNNER-POLICY.md](docs/APPLE-RUNNER-POLICY.md). GetMac is an approved bounded alternative; all native verification gates remain mandatory.

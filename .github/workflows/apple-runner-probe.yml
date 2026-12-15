@@ -1,0 +1,38 @@
+name: Apple runner environment probe
+on:
+  workflow_dispatch:
+    inputs:
+      apple_runner:
+        description: Runner provider/image
+        type: choice
+        default: macos-26
+        options:
+          - macos-26
+          - getmac
+          - getmac-tahoe-rc
+      xcode_path:
+        description: Exact Xcode developer directory
+        type: string
+        default: /Applications/Xcode_26.4.1.app/Contents/Developer
+permissions: {}
+jobs:
+  probe:
+    runs-on: ${{ inputs.apple_runner }}
+    timeout-minutes: 5
+    env:
+      DEVELOPER_DIR: ${{ inputs.xcode_path }}
+    steps:
+      - name: Verify environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          sw_vers
+          uname -m
+          test "$(uname -m)" = arm64
+          test -d "$DEVELOPER_DIR"
+          xcodebuild -version
+          test "$(xcodebuild -version | head -1)" = "Xcode 26.4.1"
+          xcrun --sdk iphoneos --show-sdk-version
+          xcrun --sdk iphoneos --show-sdk-build-version
+          xcrun --sdk iphonesimulator --show-sdk-version
+          xcrun simctl list runtimes

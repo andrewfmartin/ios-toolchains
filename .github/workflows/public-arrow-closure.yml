@@ -24,6 +24,8 @@ jobs:
           unzip -p old.zip sdk-provider-audit.json > old.json
           if ! command -v llvm-objdump; then sudo apt-get update && sudo apt-get install -y llvm; fi
           llvm-objdump --version
+          unzip -q wheels.zip 'wheel-candidate/*.whl'
+          python3 scripts/verify-pyarrow-ios-linkage.py wheel-candidate/*.whl --report binary-verification.json
           python3 scripts/native-audit/arrow_closure.py old.json wheels.zip 2>&1 | tee closure.log
       - uses: actions/upload-artifact@v4
         if: always()
@@ -32,3 +34,4 @@ jobs:
           path: |
             arrow-closure.json
             closure.log
+            binary-verification.json

@@ -31,10 +31,11 @@ for mode in diagnostics acceptance; do
   xcrun --sdk macosx clang++ -target arm64-apple-macos26.0 -isysroot "$root" "${objects[@]}" "$d/libduckdb.a" -Wl,-fatal_warnings -Wl,-map,"$output/$mode.map" -o "$d/$mode"
 done
 # Inspect the preserved archive without changing its contents.
-xcrun nm -g "$d/libduckdb.a" > "$output/archive-symbols.txt"
+inventory_failed=0
+if ! xcrun nm -arch arm64 -g "$d/libduckdb.a" > "$output/archive-symbols.txt" 2> "$output/archive-symbols.stderr"; then inventory_failed=1; fi
 grep -iE 'core.?functions|extensionloader|loadextension' "$output/archive-symbols.txt" > "$output/extension-symbols.txt" || true
-xcrun ar -t "$d/libduckdb.a" > "$output/archive-members.txt"
-failed=0
+if ! xcrun ar -t "$d/libduckdb.a" > "$output/archive-members.txt" 2> "$output/archive-members.stderr"; then inventory_failed=1; fi
+failed=$inventory_failed
 for mode in raw config secure adapter; do
   echo "=== $mode ==="
   if [[ "$mode" == adapter ]]; then cmd=("$d/acceptance"); else cmd=("$d/diagnostics" "$mode"); fi

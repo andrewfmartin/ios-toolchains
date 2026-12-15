@@ -8,8 +8,15 @@ def replace_once(text, old, new):
     return text.replace(old,new)
 
 def patch_cmakelists(text):
+    # Apply after project/language initialization, at the actual target scope.
     old="  target_link_libraries(arrow_python PRIVATE ${PYARROW_CPP_LINK_LIBS})"
     new=r'''  if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    foreach(_bli_lang C CXX)
+      set(CMAKE_SHARED_LIBRARY_CREATE_${_bli_lang}_FLAGS "-dynamiclib")
+      set(CMAKE_SHARED_LIBRARY_LINK_${_bli_lang}_FLAGS "")
+      set(CMAKE_SHARED_MODULE_CREATE_${_bli_lang}_FLAGS "-bundle")
+      set(CMAKE_SHARED_MODULE_LINK_${_bli_lang}_FLAGS "")
+    endforeach()
     # Force-load the complete static implementation once. Ordinary archive
     # extraction omits definitions needed by separately loaded Cython modules.
     set(_bli_arrow_prefix "$ENV{BLI_ARROW_PREFIX}")

@@ -76,3 +76,6 @@ Public-only promotion preparation: add strict interchange metadata validation an
 Public parallel kickoff added: independent interchange, SDK reconciliation, Linux DuckDB archive definitions and two-target minimal Apple CMake rule probe. No Arrow rebuild, no private workflows. CMake probe is deliberately not a PyArrow build or proof of Python/Arrow closure; inspect generated commands before modifying production patch. Linux archive inventory is not extension registration proof.
 
 Public parallel kickoff: five Linux lanes and optional Apple CMake matrix plus DuckDB diagnostics. Synthetic CMake probe is not PyArrow acceptance. No preserved SDK rebuild.
+
+## 2026-12-15 04:29 UTC
+Kickoff 49462720740 passed; isolated CMake device/simulator 49462750134 passed (minOS16 both, strict synthetic links). Interchange 49462730981, reconciliation 49462734645, historical 49462738676, fixtures 49462742675, contracts 49462746572 and Mach-O tests 49462650267 passed. DuckDB 49462754014 failed after SDK retrieval; archive inspection may have prevented runtime tests, not established. Capture stderr and continue diagnostics while preserving failure status. Apply post-language CMake rules and explicit target triples to PyArrow candidate; actual generated PyArrow commands still require verification before full build. No IPA or private runners.

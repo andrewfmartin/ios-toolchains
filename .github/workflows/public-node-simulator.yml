@@ -1,0 +1,22 @@
+name: Node 26.12.1 standalone simulator
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  session:
+    runs-on: macos-26
+    timeout-minutes: 10
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash scripts/node-probe/simulator.sh 2>&1 | tee node.log
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: node-session-simulator
+          path: node.log

@@ -51,11 +51,19 @@ def settings(pkg,target,src,env):
         # still import NumPy at build time; do not claim success until audited.
         vals["CFLAGS"]="-I"+str(inc)
         if pkg in ("h5py","netCDF4"):
-            h=prefix("hdf5")
+            storage = env.get("BLI_SHARED_STORAGE")
+            if storage is not None:
+                if not storage or not pathlib.Path(storage).is_absolute():
+                    raise ValueError("absolute pinned storage evidence directory required")
+                sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent/"native-audit"))
+                from storage_consumer import stage as stage_storage
+                storage = stage_storage(storage,sdk,d)
+            h=storage/"hdf5" if storage else prefix("hdf5")
             vals.update(HDF5_DIR=str(h),HDF5_VERSION="1.14.6",LDFLAGS=f"-L{h}/lib -lz -lm")
             vals["CFLAGS"]+=f" -I{h}/include"
             if pkg=="netCDF4":
-                nc=prefix("netcdf"); vals.update(NETCDF4_DIR=str(nc),NETCDF4_INCDIR=str(nc/"include"),NETCDF4_LIBDIR=str(nc/"lib"),USE_NCCONFIG="0")
+                nc=storage/"netcdf" if storage else prefix("netcdf")
+                vals.update(NETCDF4_DIR=str(nc),NETCDF4_INCDIR=str(nc/"include"),NETCDF4_LIBDIR=str(nc/"lib"),USE_NCCONFIG="0")
                 vals["LDFLAGS"]+=f" -L{nc}/lib -lhdf5_hl -lhdf5"
         if pkg in ("GDAL","pyogrio"):
             g=prefix("gdal"); pr=prefix("proj"); ge=prefix("geos")

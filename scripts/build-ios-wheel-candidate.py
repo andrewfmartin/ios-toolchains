@@ -165,6 +165,19 @@ for wheel in sorted(out.glob("*.whl")):
         target, = applicable
         sdk = target.removeprefix("arm64_")
         audit(wheel, sdk, root/".build/deps/proj-shared"/sdk)
+    if pkg in ("h5py","netCDF4") and "BLI_SHARED_STORAGE" in os.environ:
+        sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent/"native-audit"))
+        from storage_consumer import verify_consumer
+        used=set()
+        with zipfile.ZipFile(wheel) as archive:
+            for name in archive.namelist():
+                if name.endswith((".a",".dylib")):
+                    raise RuntimeError("storage provider must be external")
+                if name.endswith(".so"):
+                    used.update(verify_consumer(archive.read(name),[]))
+        if ("_H5" if pkg=="h5py" else "_nc_") not in used:
+            raise RuntimeError("storage provider not bound")
+        record["storageImports"]=sorted(used)
     report.append(record)
 (out/"binary-audit.json").write_text(json.dumps(report,indent=2))
 (out/"lock.json").write_text(json.dumps(lock,indent=2))

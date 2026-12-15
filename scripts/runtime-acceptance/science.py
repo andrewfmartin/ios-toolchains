@@ -33,25 +33,35 @@ def storage():
             with netCDF4.Dataset(p) as f: assert int(f["values"][:].sum())==4950
 def geo():
     os.environ["PROJ_NETWORK"]="OFF"
-    from pyproj import Transformer, network, datadir
+    # Static consumers have independent contexts. Set the same verified
+    # resource directory before either Python binding initializes PROJ.
+    from importlib.util import find_spec
+    package = pathlib.Path(find_spec("pyproj").origin).parent
+    db = (package/"proj_dir/share/proj/proj.db").resolve(strict=True)
+    assert db.is_file() and db.is_relative_to(pathlib.Path(sys.executable).resolve().parent)
+    os.environ["PROJ_DATA"]=os.environ["PROJ_LIB"]=str(db.parent)
+    from pyproj import Transformer, network, datadir, proj_version_str
+    datadir.set_data_dir(str(db.parent))
     network.set_network_enabled(False)
     assert not network.is_network_enabled()
-    db = (pathlib.Path(datadir.get_data_dir())/"proj.db").resolve(strict=True)
-    print("Local PROJ database", db, "executable", sys.executable, flush=True)
-    assert db.is_file() and db.is_relative_to(pathlib.Path(sys.executable).resolve().parent)
+    assert pathlib.Path(datadir.get_data_dir()).resolve()==db.parent
+    print("PROJ",proj_version_str,db,flush=True)
+    transformer=Transformer.from_crs(4326,3857,always_xy=True)
+    x,y=transformer.transform(10.0,20.0,errcheck=True)
+    print("pyproj",transformer.definition,x,y,flush=True)
     from shapely.geometry import Point
     from osgeo import ogr,osr,gdal
     osr.SetPROJEnableNetwork(False)
     osr.SetPROJSearchPaths([str(db.parent)])
     assert not osr.GetPROJEnableNetwork()
-    x,y=Transformer.from_crs(4326,3857,always_xy=True).transform(10,20)
-    assert abs(x-1113194.9079)<1 and abs(y-2273030.927)<1
     assert Point(0,0).buffer(2).contains(Point(1,0))
     a=osr.SpatialReference();assert a.ImportFromEPSG(4326)==0
     b=osr.SpatialReference();assert b.ImportFromEPSG(3857)==0
     a.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
     b.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
     gx,gy,*_=osr.CoordinateTransformation(a,b).TransformPoint(10,20)
+    print("GDAL",gdal.VersionInfo(),gx,gy,flush=True)
+    assert abs(x-1113194.9079)<1 and abs(y-2273030.927)<1
     assert abs(gx-x)<1 and abs(gy-y)<1
     ds=gdal.GetDriverByName("MEM").Create("",2,2,1,gdal.GDT_Byte)
     assert ds is not None

@@ -40,7 +40,9 @@ sim=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; prin
 xcrun simctl boot "$sim"
 if [[ $source == science ]]; then
   failed=0
-  for lane in arrow numeric storage geo; do
+  lanes=(arrow numeric storage geo)
+  if [[ ${GEO_ONLY:-false} == true ]]; then lanes=(geo); fi
+  for lane in "${lanes[@]}"; do
     echo "Testing $lane"
     if ! xcrun simctl spawn "$sim" "$PWD/probe" "$PWD/home" "$PWD/scripts/runtime-acceptance/science.py" "$lane" 2>&1 | tee "report/$lane.log"; then failed=1; fi
     grep -Fx "PASS $lane 1" "report/$lane.log" || failed=1

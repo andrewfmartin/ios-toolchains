@@ -60,8 +60,28 @@ if __name__ == "__main__":
             raise ValueError("Unexpected linked PROJ version")
         verify(pyproj.Transformer)
         if expected := os.getenv("EXPECTED_PROVIDER"):
+            from concurrent.futures import ThreadPoolExecutor
+            from threading import Barrier
+            ready = Barrier(4)
+
+            def worker(index):
+                ready.wait(timeout=20)
+                geod = pyproj.Geod(ellps="WGS84")
+                for i in range(32):
+                    lon, lat = 5. + index, 20. + i
+                    point = pyproj.Transformer.from_crs(4326, 3857, always_xy=True).transform(lon, lat, errcheck=True)
+                    restored = pyproj.Transformer.from_crs(3857, 4326, always_xy=True).transform(*point, errcheck=True)
+                    _, _, distance = geod.inv(lon, 0, lon+1, 0)
+                    if math.dist((lon, lat), restored) > 1e-8 or abs(distance-111319.49079327357) > 1e-6:
+                        raise ValueError("concurrent inverse or geodesic result")
+                    if pyproj.network.is_network_enabled():
+                        raise ValueError("network enabled in worker")
+                return index
+
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                print("concurrent projection and geodesic checks", list(pool.map(worker, range(4))))
             with open("/proc/self/maps", encoding="utf-8") as mappings:
-                providers = {Path(line.split()[-1]).resolve() for line in mappings if "/libproj.so." in line}
+                providers = {Path(line.split()[-1]).resolve() for line in mappings if "/libproj.so" in line or "/libproj_shared.so" in line}
             print("loaded PROJ providers", sorted(map(str, providers)))
             if providers != {Path(expected).resolve()}:
                 raise ValueError("wrong or multiple PROJ providers")

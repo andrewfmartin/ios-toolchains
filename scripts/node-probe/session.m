@@ -15,16 +15,26 @@ int probe_node(int argc, char **argv) { return node_ios_main(argc,argv); }
 static char session[]="probe";
 static char concurrent[]="peer";
 static int ready[2];
+// ios_system initializes thread streams only when null. Set both layers
+// explicitly so a reused caller thread never points to a closed FILE.
+extern __thread FILE *thread_stdin, *thread_stdout, *thread_stderr;
+static void bind_streams(FILE *in, FILE *out) {
+    ios_setStreams(in,out,stderr);
+    thread_stdin=in;
+    thread_stdout=out;
+    thread_stderr=stderr;
+}
 static int test(const char *cmd,int expected,const char *text) {
     FILE *in=fopen("/dev/null","r"), *out=tmpfile();
     if (!in || !out) return 1;
-    ios_setStreams(in,out,stderr);
+    bind_streams(in,out);
     int status=ios_system(cmd);
     fflush(out);
     rewind(out);
     char data[256]={0};
     fread(data,1,sizeof(data)-1,out);
     fprintf(stderr,"status=%d expected=%d output=[%s]\n",status,expected,data);
+    bind_streams(stdin,stdout);
     fclose(in);
     fclose(out);
     return status!=expected || strcmp(text,data);
@@ -77,11 +87,12 @@ int main(void) {
         FILE *output=fdopen(ready[1],"w");
         FILE *in=fopen("/dev/null","r");
         if(!output || !in) return 6;
-        ios_setStreams(in,output,stderr);
+        bind_streams(in,output);
         if(pthread_create(&other,NULL,interrupt,NULL)) return 7;
         rc=ios_system("node -e 'console.log(\"READY\");setTimeout(()=>console.log(\"late\"),12000)'");
         pthread_join(other,&result);
         fprintf(stderr,"interrupted rc=%d\n",rc);
+        bind_streams(stdin,stdout);
         fclose(output);
         close(ready[0]);
         fclose(in);

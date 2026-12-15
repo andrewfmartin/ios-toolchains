@@ -1,5 +1,5 @@
 """Read every two-level binding in a retained wheelhouse; never infer safety from absence."""
-import collections, io, json, re, sys, zipfile
+import collections, hashlib, io, json, re, sys, zipfile
 from pathlib import Path
 from arrow_closure import imports, PYTHON, ARROW
 from state_ownership import CLASSIFY, definitions
@@ -7,6 +7,16 @@ from macho_inventory import inspect
 
 NUMERIC = re.compile(r"^(?:cblas_|[sdcz](?:gem[mv]|gesv|gesdd|gels|trsm|getr[fs]|potrf|axpy|dot|syrk|scal|nrm2|copy)_|LAPACKE_)")
 ACCELERATE = "/System/Library/Frameworks/Accelerate.framework/Accelerate"
+
+# These two pinned NumPy objects implement complex math wrappers. Neither
+# the nc_ prefix nor a local cblas_matrixproduct proves a provider copy.
+NUMPY = {
+    "iphoneos": "417a22960ac457c852b93ce50a7d6f0aa3a9d661e0f7ddeb009f83314981b907",
+    "iphonesimulator": "4a72cfb138ec19e4e098bf58e3a2f6e3dbbfecad2c3b5a3c1a0b71ab15d4604c",
+}
+WRAPPERS = {"nc_"+fn+suffix for suffix in ("","f","l") for fn in
+    "acos acosh asin asinh atan atanh cos cosh exp exp2 expm1 pow log log10 log1p log2 neg pos rint sin sinh sqrt tan tanh".split()}
+WRAPPERS.add("cblas_matrixproduct")
 
 def family(name):
     match = CLASSIFY.match(name)
@@ -32,10 +42,18 @@ def scan(archive, sdk):
                     providers[identity]=path
                     deps=[x["name"] for x in info["dependencies"]]
                     counts=collections.Counter()
-                    for group,symbol,storage,*_ in definitions(data):
+                    wrappers=[]
+                    pinned=(path=="numpy/_core/_multiarray_umath.cpython-315-"+sdk+".so" and
+                            hashlib.sha256(data).hexdigest()==NUMPY[sdk])
+                    for group,symbol,storage,_,scope,_weak in definitions(data):
+                        if pinned and scope=="local" and storage=="code" and symbol in WRAPPERS:
+                            wrappers.append(symbol)
+                            continue
                         if storage in ("writable","threadLocal","code"):
                             ownership[group].add(path)
                             counts[group+"."+storage]+=1
+                    if pinned and set(wrappers)!=WRAPPERS:
+                        raise ValueError("NumPy wrapper inventory changed")
                     receipt=collections.Counter()
                     for symbol,owner in imports(data,deps).items():
                         group=family(symbol.removeprefix("_"))
@@ -46,7 +64,7 @@ def scan(archive, sdk):
                             issues.add(path+" NumPy backend "+owner)
                         if group=="OpenBLAS" and path.startswith("scipy/") and owner==ACCELERATE:
                             issues.add(path+" SciPy backend "+owner)
-                    rows[path]=dict(definitions=counts,bindings=receipt,loads=deps)
+                    rows[path]=dict(definitions=counts,bindings=receipt,loads=deps,localWrappers=sorted(wrappers))
     for path,record in rows.items():
         for dep in record["loads"]:
             if dep!=PYTHON and dep not in providers and not dep.startswith(("/System/Library/Frameworks/","/usr/lib/")):

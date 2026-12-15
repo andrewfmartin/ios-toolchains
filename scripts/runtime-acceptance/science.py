@@ -31,6 +31,13 @@ def storage():
         assert not f.id.valid
         for _ in range(5):
             with netCDF4.Dataset(p) as f: assert int(f["values"][:].sum())==4950
+def project_lon_lat(longitude, latitude):
+    """Use explicit east/north CRS84 axes without implicit axis normalization."""
+    from pyproj import Transformer
+    forward = Transformer.from_crs("OGC:CRS84", "EPSG:3857", always_xy=False)
+    return forward.transform(longitude, latitude, errcheck=True)
+
+
 def geo():
     os.environ["PROJ_NETWORK"]="OFF"
     # Static consumers have independent contexts. Set the same verified
@@ -47,8 +54,12 @@ def geo():
     assert pathlib.Path(datadir.get_data_dir()).resolve()==db.parent
     print("PROJ",proj_version_str,db,flush=True)
     transformer=Transformer.from_crs(4326,3857,always_xy=True)
-    x,y=transformer.transform(10.0,20.0,errcheck=True)
-    print("pyproj",transformer.definition,x,y,flush=True)
+    raw=transformer.transform(10.0,20.0,errcheck=True)
+    print("EPSG always_xy diagnostic",transformer.definition,raw,flush=True)
+    x,y=project_lon_lat(10.0,20.0)
+    print("CRS84 longitude latitude",x,y,flush=True)
+    authority=Transformer.from_crs("EPSG:4326","EPSG:3857",always_xy=False)
+    inverse=Transformer.from_crs("EPSG:3857","OGC:CRS84",always_xy=False)
     from shapely.geometry import Point
     from osgeo import ogr,osr,gdal
     osr.SetPROJEnableNetwork(False)
@@ -63,10 +74,22 @@ def geo():
     print("GDAL",gdal.VersionInfo(),gx,gy,flush=True)
     assert abs(x-1113194.9079)<1 and abs(y-2273030.927)<1
     assert abs(gx-x)<1 and abs(gy-y)<1
+    for lon,lat in [(10.,20.),(-73.,41.),(115.,-33.)]:
+        east,north=project_lon_lat(lon,lat)
+        ax,ay=authority.transform(lat,lon,errcheck=True)
+        px,py,*_=osr.CoordinateTransformation(a,b).TransformPoint(lon,lat)
+        rl,rt=inverse.transform(east,north,errcheck=True)
+        print("axis checks",lon,lat,east,north,ax,ay,px,py,rl,rt,flush=True)
+        assert abs(east-ax)<1e-5 and abs(north-ay)<1e-5
+        assert abs(px-east)<1e-5 and abs(py-north)<1e-5
+        assert abs(rl-lon)<1e-8 and abs(rt-lat)<1e-8
     ds=gdal.GetDriverByName("MEM").Create("",2,2,1,gdal.GDT_Byte)
     assert ds is not None
     ds.Close()
     assert ogr.CreateGeometryFromWkt("POINT (1 2)").GetX()==1
+    print("Explicit axis and inverse fixtures passed",flush=True)
+    # Never promote a provider with a broken advertised normalization API.
+    assert abs(raw[0]-1113194.9079)<1 and abs(raw[1]-2273030.927)<1, "pyproj always_xy normalization failed"
 def arrow():
     import pyarrow as pa,pyarrow.compute as pc,pyarrow.parquet as pq
     with tempfile.TemporaryDirectory() as t:

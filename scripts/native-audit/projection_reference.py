@@ -41,6 +41,8 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as name:
         folder = Path(name)
         data = database()
+        if hashlib.sha256(data).hexdigest() != "8553ee5421a734e42c47f8e4265793ef9ac960df04d81cad56ba136de1602290":
+            raise ValueError("unexpected target database")
         path = folder / "proj.db"
         path.write_bytes(data)
         with sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True) as db:
@@ -56,30 +58,32 @@ if __name__ == "__main__":
         if pyproj.network.is_network_enabled() or Path(pyproj.datadir.get_data_dir()).resolve() != folder:
             raise ValueError("unexpected PROJ resource root or network")
         print("Linux host", pyproj.__version__, pyproj.proj_version_str, "target database", metadata.get("PROJ.VERSION"))
+        if pyproj.__version__ != "3.8.0" or metadata.get("PROJ.VERSION") != "9.6.2":
+            raise ValueError("unexpected binding or database version")
         if os.getenv("EXPECT_PROJ") and pyproj.proj_version_str != os.environ["EXPECT_PROJ"]:
             raise ValueError("Unexpected linked PROJ version")
         verify(pyproj.Transformer)
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        ready = Barrier(4)
+
+        def worker(index):
+            ready.wait(timeout=20)
+            geod = pyproj.Geod(ellps="WGS84")
+            for i in range(32):
+                lon, lat = 5. + index, 20. + i
+                point = pyproj.Transformer.from_crs(4326, 3857, always_xy=True).transform(lon, lat, errcheck=True)
+                restored = pyproj.Transformer.from_crs(3857, 4326, always_xy=True).transform(*point, errcheck=True)
+                _, _, distance = geod.inv(lon, 0, lon+1, 0)
+                if math.dist((lon, lat), restored) > 1e-8 or abs(distance-111319.49079327357) > 1e-6:
+                    raise ValueError("concurrent inverse or geodesic result")
+                if pyproj.network.is_network_enabled():
+                    raise ValueError("network enabled in worker")
+            return index
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            print("concurrent projection and geodesic checks", list(pool.map(worker, range(4))))
         if expected := os.getenv("EXPECTED_PROVIDER"):
-            from concurrent.futures import ThreadPoolExecutor
-            from threading import Barrier
-            ready = Barrier(4)
-
-            def worker(index):
-                ready.wait(timeout=20)
-                geod = pyproj.Geod(ellps="WGS84")
-                for i in range(32):
-                    lon, lat = 5. + index, 20. + i
-                    point = pyproj.Transformer.from_crs(4326, 3857, always_xy=True).transform(lon, lat, errcheck=True)
-                    restored = pyproj.Transformer.from_crs(3857, 4326, always_xy=True).transform(*point, errcheck=True)
-                    _, _, distance = geod.inv(lon, 0, lon+1, 0)
-                    if math.dist((lon, lat), restored) > 1e-8 or abs(distance-111319.49079327357) > 1e-6:
-                        raise ValueError("concurrent inverse or geodesic result")
-                    if pyproj.network.is_network_enabled():
-                        raise ValueError("network enabled in worker")
-                return index
-
-            with ThreadPoolExecutor(max_workers=4) as pool:
-                print("concurrent projection and geodesic checks", list(pool.map(worker, range(4))))
             with open("/proc/self/maps", encoding="utf-8") as mappings:
                 providers = {Path(line.split()[-1]).resolve() for line in mappings if "/libproj.so" in line or "/libproj_shared.so" in line}
             print("loaded PROJ providers", sorted(map(str, providers)))

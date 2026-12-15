@@ -58,7 +58,7 @@ jobs:
           python3.12 -m venv .venv
           printf '%s\n' 'pyproj==3.8.0 --hash=sha256:6b34cec6bdd66b721980c003cc2a0fce0cab7949444ad037fc2a7ecb6f3b996c' 'certifi==2025.8.3 --hash=sha256:f6c12493cfb1b06ba2ff328595af9350c65d6644968e5d3a2ffd78699af217a5' > pins.txt
           .venv/bin/python -m pip install --only-binary=:all: --require-hashes -r pins.txt
-          .venv/bin/python -I scripts/native-audit/projection_reference.py 2>&1 | tee axis.log
+          EXPECT_PROJ=9.8.1 .venv/bin/python -I scripts/native-audit/projection_reference.py 2>&1 | tee axis.log
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

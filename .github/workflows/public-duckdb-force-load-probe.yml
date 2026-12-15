@@ -1,0 +1,26 @@
+name: Public DuckDB static registration probe
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: macos-26
+    timeout-minutes: 15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          xcodebuild -version | grep -Fx 'Xcode 26.4.1'
+          gh release download science-duckdb-49161169659-1 --repo "$GITHUB_REPOSITORY" --pattern duckdb-ios-arm64.zip
+          bash scripts/native-audit/duckdb_force_load_probe.sh duckdb-ios-arm64.zip report
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: duckdb-static-registration-probe
+          path: report/

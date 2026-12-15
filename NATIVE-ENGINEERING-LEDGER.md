@@ -82,3 +82,5 @@ Kickoff 49462720740 passed; isolated CMake device/simulator 49462750134 passed (
 
 ## 2026-12-15 04:33 UTC
 DuckDB Linux inventory 49463680669 passed, artifact 16843279750 sha256 e4cbf1ee2dd124fba9d2f50baa2521febbf5abd8df032b6a7323871a97bea4c8. Runtime 49463684758 failed, artifact 16844380605 sha256 9ebe3491c8f84e8f5dae53da209ba9a6e33c3fe3e155b2767d6e2407a6416a2d. v2.0.0 raw and secure basic arithmetic, range, count and max work; sum and abs unavailable core_functions. Raw loaded count zero; secure extension catalog query denied filesystem access as expected from security policy. Do not enable external extension loading. Reconcile archive definitions before deciding on rebuild. PyArrow source gate added, actual configure still outstanding.
+
+04:35 UTC: PyArrow source gate 49464019730 and 49464090151 passed. DuckDB evidence 49464072964 passed: 27 core_functions matching defined-symbol lines per archive on all three targets. This does not prove complete extension implementation. Added host normal versus force-load comparison, no external access changes and no SDK rebuild. Actual PyArrow configure remains outstanding.

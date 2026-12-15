@@ -1,0 +1,41 @@
+name: Scientific runtime ownership and ordinals
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - sdk: iphoneos
+            sha: e07f91f19a42f30caa234ff1a519f5d6e9ad4717f217b3db01561c6691aa7be6
+          - sdk: iphonesimulator
+            sha: f50c941a3cafdf4a5f63aa7c50ae4a23ed80e02df066f7e1f62c5303834b9a58
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          SDK: ${{ matrix.sdk }}
+          DIGEST: ${{ matrix.sha }}
+        run: |
+          set -euo pipefail
+          gh release download science-python-unified-49331186174-1 --repo "$GITHUB_REPOSITORY" --pattern "scientific-python-$SDK.zip" --output science.zip
+          echo "$DIGEST  science.zip" | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16846120412/zip" > wheels.zip
+          echo 'ba785f95513286f09657d05dc6a861ad8b824d033c62a2b24fd008ae7f7bc87c  wheels.zip' | sha256sum -c -
+          if ! command -v llvm-nm; then sudo apt-get update && sudo apt-get install -y llvm; fi
+          python3 scripts/native-audit/science_ownership.py "$SDK" 2>&1 | tee ownership.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ownership-${{ matrix.sdk }}
+          path: |
+            ownership.json
+            ownership.log

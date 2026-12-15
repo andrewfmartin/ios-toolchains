@@ -1,0 +1,66 @@
+name: Linux scientific evidence comparison
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  ownership:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Compare retained state diagnostics from 49574343260
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for id in 16898020304 16897600559; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$id.zip"
+          done
+          python3 scripts/native-audit/state_parity.py 2>&1 | tee comparison.log
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: scientific-state-comparison
+          path: |
+            drift.json
+            comparison.log
+  offline-axis:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - sdk: iphoneos
+            sha: e07f91f19a42f30caa234ff1a519f5d6e9ad4717f217b3db01561c6691aa7be6
+          - sdk: iphonesimulator
+            sha: f50c941a3cafdf4a5f63aa7c50ae4a23ed80e02df066f7e1f62c5303834b9a58
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Retrieve digest-pinned data without loading any iOS code
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SDK: ${{ matrix.sdk }}
+          DIGEST: ${{ matrix.sha }}
+        run: |
+          set -euo pipefail
+          gh release download science-python-unified-49331186174-1 --pattern "scientific-python-$SDK.zip" --output science.zip
+          echo "$DIGEST  science.zip" | sha256sum -c -
+      - name: Test asymmetric coordinates and inverse with Linux CPython 3.12
+        run: |
+          set -euo pipefail
+          python3.12 -m venv .venv
+          printf '%s\n' 'pyproj==3.8.0 --hash=sha256:6b34cec6bdd66b721980c003cc2a0fce0cab7949444ad037fc2a7ecb6f3b996c' 'certifi==2025.8.3 --hash=sha256:f6c12493cfb1b06ba2ff328595af9350c65d6644968e5d3a2ffd78699af217a5' > pins.txt
+          .venv/bin/python -m pip install --only-binary=:all: --require-hashes -r pins.txt
+          .venv/bin/python -I scripts/native-audit/projection_reference.py 2>&1 | tee axis.log
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: offline-proj-${{ matrix.sdk }}
+          path: axis.log

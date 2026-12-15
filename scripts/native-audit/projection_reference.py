@@ -1,0 +1,60 @@
+"""Exercise a pinned Linux binding against the target database. Never load target extension code."""
+import hashlib
+import io
+import json
+import math
+import os
+from pathlib import Path
+import sqlite3
+import tempfile
+import zipfile
+
+
+def database():
+    with zipfile.ZipFile("science.zip") as outer:
+        name, = [n for n in outer.namelist() if Path(n).name.startswith("pyproj-3.8.0-") and n.endswith(".whl")]
+        with zipfile.ZipFile(io.BytesIO(outer.read(name))) as wheel:
+            data = wheel.read("pyproj/proj_dir/share/proj/proj.db")
+    return data
+
+
+def verify(Transformer):
+    forward = Transformer.from_crs(4326, 3857, always_xy=True)
+    inverse = Transformer.from_crs(3857, 4326, always_xy=True)
+    crs84 = Transformer.from_crs("OGC:CRS84", 3857)
+    authority = Transformer.from_crs(4326, 3857)
+    print("normalized", forward.definition, "authority", authority.definition)
+    for lon, lat in [(10., 20.), (-73., 41.), (115., -33.), (-159.3, -58.4)]:
+        expected = 6378137 * math.radians(lon), 6378137 * math.asinh(math.tan(math.radians(lat)))
+        actual = forward.transform(lon, lat, errcheck=True)
+        alternate = crs84.transform(lon, lat, errcheck=True)
+        native = authority.transform(lat, lon, errcheck=True)
+        restored = inverse.transform(*actual, errcheck=True)
+        print(lon, lat, actual, alternate, native, restored)
+        if max(math.dist(expected, x) for x in (actual, alternate, native)) > 1e-5:
+            raise ValueError("wrong axis or projection")
+        if math.dist((lon, lat), restored) > 1e-8:
+            raise ValueError("wrong inverse")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as name:
+        folder = Path(name)
+        data = database()
+        path = folder / "proj.db"
+        path.write_bytes(data)
+        with sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True) as db:
+            metadata = dict(db.execute("select key, value from metadata"))
+            if db.execute("pragma integrity_check").fetchone() != ("ok",):
+                raise ValueError("database integrity")
+        db.close()
+        print("database", hashlib.sha256(data).hexdigest(), json.dumps(metadata, sort_keys=True))
+        os.environ.update(PROJ_NETWORK="OFF", PROJ_LIB=name, PROJ_DATA=name, PROJ_USER_WRITABLE_DIRECTORY=name)
+        import pyproj
+        pyproj.datadir.set_data_dir(name)
+        pyproj.network.set_network_enabled(False)
+        if pyproj.network.is_network_enabled() or Path(pyproj.datadir.get_data_dir()).resolve() != folder:
+            raise ValueError("unexpected PROJ resource root or network")
+        print("Linux host", pyproj.__version__, pyproj.proj_version_str, "target database", metadata.get("PROJ.VERSION"))
+        verify(pyproj.Transformer)
+        print("Offline reference passed on Linux only")

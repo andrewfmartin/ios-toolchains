@@ -36,6 +36,7 @@ for sdk in iphoneos iphonesimulator macosx; do
   if [[ "$sdk" == macosx ]]; then "$d/duckdb-acceptance" | tee "$report/host-result.txt"; fi
 done
 printf '%s\n' 'Apple cross-links and macOS fixture passed; device execution and app integration still pending.' | tee "$output/validation.txt"
-sim=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; print(next(d["udid"] for r,ds in json.load(sys.stdin)["devices"].items() if ".iOS-26-" in r for d in ds if d["name"].startswith("iPhone")))')
+sim=$(xcrun simctl create QueryCheck com.apple.CoreSimulator.SimDeviceType.iPhone-16 com.apple.CoreSimulator.SimRuntime.iOS-26-4)
+trap 'xcrun simctl delete "$sim"; rm -rf "$work"' EXIT
 xcrun simctl bootstatus "$sim" -b
 xcrun simctl spawn "$sim" "$work/sim-test" 2>&1 | tee "$output/iphonesimulator/runtime.log"

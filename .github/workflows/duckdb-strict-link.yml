@@ -5,12 +5,12 @@ permissions:
   contents: read
 jobs:
   link:
-    runs-on: macos-26
+    runs-on: getmac-tahoe-rc
     timeout-minutes: 10
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
       - name: Confirm toolchain and retrieve pinned SDK
@@ -26,7 +26,7 @@ jobs:
         run: bash scripts/duckdb-link/strict-link.sh duckdb-ios-arm64.zip duckdb-link-report
       - name: Retain link maps and acceptance receipts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: duckdb-strict-link-report
           path: duckdb-link-report/

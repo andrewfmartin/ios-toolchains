@@ -53,6 +53,9 @@ for target in targets:
 if need:
     src=[u for u in data["urls"] if u["packagetype"]=="sdist" and not u.get("yanked") and u["filename"].endswith(".tar.gz")]
     if len(src)!=1: raise SystemExit("No unique source distribution available")
+    if pkg=="pyarrow":
+        from patch_pyarrow_ios import SOURCE_SHA256
+        if src[0]["digests"]["sha256"] != SOURCE_SHA256: raise RuntimeError("Unpinned PyArrow source")
     s=src[0]; archive=download(s,work)
     lock["source"]={"url":s["url"],"sha256":s["digests"]["sha256"],"filename":s["filename"]}
     (out/"lock.json").write_text(json.dumps(lock,indent=2))
@@ -118,6 +121,13 @@ environment = { IPHONEOS_DEPLOYMENT_TARGET = "16.0", PKG_CONFIG_PATH = "", PKG_C
         print(log.read_text()[-16000:])
         if result.returncode: failures.append(target)
     lock["source_build_failures"]=failures
+    if pkg=="pyarrow" and os.environ.get("BLI_CONFIGURE_ONLY")=="true":
+        for wheel in out.glob("*.whl"):
+            wheel.unlink()  # configuration-only backend output is never a candidate
+        if failures or not all((root/"science-report"/t.removeprefix("arm64_")/"verified").exists() for t in targets):
+            raise SystemExit("PyArrow generated command verification failed")
+        print("Both generated command sets passed. No native compilation or execution accepted.")
+        sys.exit(0)
 else: failures=[]
 # Audit wheels even if a sibling build failed. Architecture alone is insufficient.
 report=[]

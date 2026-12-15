@@ -2,6 +2,10 @@ name: Scientific Python advanced bindings
 on:
   workflow_dispatch:
     inputs:
+      configure_only:
+        description: Validate generated PyArrow commands without compiling PyArrow
+        type: boolean
+        default: true
       package:
         description: Scientific package to build
         required: true
@@ -104,6 +108,7 @@ jobs:
         package: ${{ fromJSON(inputs.package == 'both' && '["scipy","pyarrow"]' || (inputs.package == 'pyarrow' && '["pyarrow"]' || '["scipy"]')) }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+      BLI_CONFIGURE_ONLY: ${{ inputs.configure_only }}
       PACKAGE: ${{ matrix.package }}
       NATIVE: arrow26
     steps:
@@ -146,7 +151,7 @@ jobs:
       - name: Build CPython 3.15 iOS bindings
         run: .build/wheel-tool/bin/python scripts/build-ios-wheel-candidate.py "$PACKAGE"
       - name: Reject PyArrow bundles and required dynamic lookup
-        if: ${{ matrix.package == 'pyarrow' }}
+        if: ${{ matrix.package == 'pyarrow' && !inputs.configure_only }}
         run: |
           set -euo pipefail
           wheels=()

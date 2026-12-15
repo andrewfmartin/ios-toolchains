@@ -2,12 +2,49 @@
 """Patch pinned PyArrow source: one complete Arrow runtime; explicit dylib links."""
 import pathlib
 
+SOURCE_SHA256 = "93affcbd8a343e98dc19e9ec8fe17271ebf8fe98102d8b7454175074409f8b72"
+
 def replace_once(text, old, new):
     if text.count(old)!=1:
         raise RuntimeError("Unexpected source anchor: "+old)
     return text.replace(old,new)
 
 def patch_cmakelists(text):
+    text=replace_once(text, "if(DEFINED ENV{MACOSX_DEPLOYMENT_TARGET})", """if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+  set(CMAKE_OSX_DEPLOYMENT_TARGET "16.0")
+elseif(DEFINED ENV{MACOSX_DEPLOYMENT_TARGET})""")
+    # Use NumPy headers without inheriting Python3::Module's Darwin link options.
+    text=replace_once(text, "target_link_libraries(arrow_python PUBLIC Python3::NumPy)", """if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+  get_target_property(_module_options Python3::Module INTERFACE_LINK_OPTIONS)
+  get_target_property(_numpy_links Python3::NumPy INTERFACE_LINK_LIBRARIES)
+  message(STATUS "Python module options: ${_module_options}, NumPy links: ${_numpy_links}")
+  target_include_directories(arrow_python PUBLIC ${Python3_INCLUDE_DIRS} ${NUMPY_INCLUDE_DIRS})
+  target_link_libraries(arrow_python PRIVATE "${Python3_LIBRARY}")
+else()
+  target_link_libraries(arrow_python PUBLIC Python3::NumPy)
+endif()""")
+    start=text.index("set_target_properties(arrow_python PROPERTIES VERSION")
+    version=text[start:text.index("install(TARGETS arrow_python",start)]
+    text=replace_once(text,version,'if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")\n'+version+'endif()\n')
+    text += r"""
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+  if(NOT CMAKE_GENERATOR STREQUAL "Ninja")
+    message(FATAL_ERROR "The iOS command gate requires Ninja")
+  endif()
+  get_filename_component(_framework "${Python3_LIBRARY}" DIRECTORY)
+  get_filename_component(_root "${_framework}" DIRECTORY)
+  add_custom_target(verify_ios_links ALL
+    COMMAND "${Python3_EXECUTABLE}" "$ENV{BLI_GATE}" "${CMAKE_MAKE_PROGRAM}"
+      "$ENV{BLI_PYTHON_TARGET}" "$ENV{BLI_ARROW_PREFIX}" "${_root}" "$ENV{BLI_REPORT}"
+    VERBATIM)
+  foreach(t arrow_python ${CYTHON_EXTENSIONS})
+    add_dependencies(${t} verify_ios_links)
+    if("$ENV{BLI_CONFIGURE_ONLY}" STREQUAL "true")
+      set_property(TARGET ${t} PROPERTY EXCLUDE_FROM_ALL TRUE)
+    endif()
+  endforeach()
+endif()
+"""
     # Apply after project/language initialization, at the actual target scope.
     old="  target_link_libraries(arrow_python PRIVATE ${PYARROW_CPP_LINK_LIBS})"
     new=r'''  if(CMAKE_SYSTEM_NAME STREQUAL "iOS")

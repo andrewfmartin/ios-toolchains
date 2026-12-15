@@ -211,6 +211,12 @@ def settings(pkg,target,src,env):
             vals.update(BLI_PYTHON_TARGET=sdk,BLI_ARROW_PREFIX=str(p),BLI_ARROW_TOOLCHAIN=str(d/("arrow-"+sdk+".cmake")),PYARROW_BUNDLE_ARROW_CPP="OFF",PYARROW_WITH_DATASET="ON",PYARROW_WITH_PARQUET="ON",PYARROW_WITH_COMPUTE="ON",PYARROW_WITH_ACERO="ON",PYARROW_WITH_FLIGHT="OFF",PYARROW_WITH_S3="OFF",PYARROW_WITH_GCS="OFF",PYARROW_WITH_AZURE="OFF",CMAKE_BUILD_PARALLEL_LEVEL="4")
             vals["CMAKE_ARGS"]="-DCMAKE_TOOLCHAIN_FILE="+vals["BLI_ARROW_TOOLCHAIN"]
             # Generate strict dylib extensions linked to a single Arrow runtime.
+            configure=env.get("BLI_CONFIGURE_ONLY","false")
+            vals.update(BLI_CONFIGURE_ONLY=configure, CMAKE_GENERATOR="Ninja",
+                        BLI_GATE=str(pathlib.Path(__file__).resolve().with_name("pyarrow_link_gate.py")),
+                        BLI_REPORT=str(pathlib.Path("science-report").resolve()/sdk))
+            if configure=="true":
+                vals.update(SKBUILD_BUILD_TARGETS="verify_ios_links", SKBUILD_INSTALL_COMPONENTS="verify_ios_links")
             from patch_pyarrow_ios import patch_source
             patch_source(src)
 

@@ -8,7 +8,7 @@ import pathlib
 import tarfile
 import urllib.request
 
-from patch_pyarrow_ios import patch_cmakelists, patch_module
+from patch_pyarrow_ios import patch_cmakelists, patch_module, SOURCE_SHA256
 
 VERSION = "26.0.1"
 
@@ -18,7 +18,7 @@ def require(ok, message):
 
 def validate_source(data, expected_sha):
     digest = hashlib.sha256(data).hexdigest()
-    require(digest == expected_sha, "PyArrow source digest mismatch")
+    require(digest == expected_sha == SOURCE_SHA256, "PyArrow source digest mismatch")
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as t:
         files = [m for m in t.getmembers() if m.isfile()]
         mains = [m for m in files if len(pathlib.PurePosixPath(m.name).parts) == 2

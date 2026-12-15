@@ -69,3 +69,6 @@ Maintain this ledger at each workflow review. Record new run IDs and artifacts; 
 - Offline resource audit candidate: exact preserved wheelhouse, per-resource SHA, proj.db SQLite quick_check and metadata; external resource gaps reported.
 - DuckDB archive inventory candidate: exact preserved outer/inner SDK, all archive members and ARM64 symbols, core extension candidates; no rebuild or registration claim.
 - SDK verification 49396240300 in progress; DuckDB diagnostics 49394916177 queued. Other outstanding routing/concurrency/closure work remains open.
+
+## 2026-12-15 04:20 UTC
+Public-only promotion preparation: add strict interchange metadata validation and negative fixtures, and historical SDK finding classification. No authorization emitted; no native provider promoted. SDK report 49396240300 retained; 418 findings require reconciliation. PyArrow configuration, DuckDB extension registration and actual simulator execution remain blocked/open. Preserve both Arrow repairs. No private runners or IPA.

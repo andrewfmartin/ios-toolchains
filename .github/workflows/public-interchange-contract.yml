@@ -1,0 +1,19 @@
+name: Public provider interchange contract
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/native-audit/*interchange*.py'
+      - 'scripts/native-audit/reconcile_sdk.py'
+      - '.github/workflows/public-interchange-contract.yml'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s scripts/native-audit -p test_provider_interchange.py -v

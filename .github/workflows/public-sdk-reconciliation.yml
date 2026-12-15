@@ -1,0 +1,26 @@
+name: Public SDK findings reconciliation
+on:
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Retrieve historical evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download 49396240300 --repo "$GITHUB_REPOSITORY" --name sdk-provider-audit --dir evidence
+          python3 scripts/native-audit/reconcile_sdk.py evidence/sdk-provider-audit.json reconciliation.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sdk-reconciliation
+          path: reconciliation.json

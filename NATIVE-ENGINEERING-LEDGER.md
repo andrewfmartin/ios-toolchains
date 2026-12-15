@@ -72,3 +72,5 @@ Maintain this ledger at each workflow review. Record new run IDs and artifacts; 
 
 ## 2026-12-15 04:20 UTC
 Public-only promotion preparation: add strict interchange metadata validation and negative fixtures, and historical SDK finding classification. No authorization emitted; no native provider promoted. SDK report 49396240300 retained; 418 findings require reconciliation. PyArrow configuration, DuckDB extension registration and actual simulator execution remain blocked/open. Preserve both Arrow repairs. No private runners or IPA.
+
+Public parallel kickoff added: independent interchange, SDK reconciliation, Linux DuckDB archive definitions and two-target minimal Apple CMake rule probe. No Arrow rebuild, no private workflows. CMake probe is deliberately not a PyArrow build or proof of Python/Arrow closure; inspect generated commands before modifying production patch. Linux archive inventory is not extension registration proof.

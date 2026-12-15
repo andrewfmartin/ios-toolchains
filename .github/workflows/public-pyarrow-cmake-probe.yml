@@ -1,0 +1,45 @@
+name: Public Apple CMake strict linkage probe
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: macos-26
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: [iphoneos, iphonesimulator]
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+      SDK: ${{ matrix.sdk }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compare generated linker rules
+        run: |
+          set -euo pipefail
+          mkdir report
+          xcodebuild -version | grep -Fx 'Xcode 26.4.1'
+          cmake --version | tee report/cmake-version.txt
+          root=$(xcrun --sdk "$SDK" --show-sdk-path)
+          for mode in OFF ON; do
+            cmake -S scripts/native-audit/cmake-probe -B "build-$mode" -G Ninja -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT="$root" -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 -DBLI_STRICT="$mode" 2>&1 | tee "report/configure-$mode.txt"
+            ninja -C "build-$mode" -t commands > "report/commands-$mode.txt"
+          done
+          if grep -E 'dynamic_lookup|-(miphoneos|mios-simulator)-version-min=12' report/commands-ON.txt; then exit 1; fi
+          cmake --build build-ON --verbose 2>&1 | tee report/build.txt
+          for image in build-ON/*.dylib; do
+            xcrun vtool -show-build "$image" | tee -a report/platform.txt
+            xcrun nm -um "$image" | tee -a report/undefined.txt
+          done
+          test -s report/platform.txt
+          ! grep -q 'dynamically looked up' report/undefined.txt
+          grep -Eq 'minos[[:space:]]+16\.0' report/platform.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cmake-probe-${{ matrix.sdk }}
+          path: report/

@@ -1,0 +1,42 @@
+name: Public DuckDB preserved archive Linux inventory
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Stage exact archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir report sdk
+          gh release download science-duckdb-49161169659-1 --repo "$GITHUB_REPOSITORY" --pattern duckdb-ios-arm64.zip
+          echo 'b835e923717183c6bb6c6f537de8720e384fb9c76ebadd525ba846631788e0e1  duckdb-ios-arm64.zip' | sha256sum -c -
+          unzip -p duckdb-ios-arm64.zip duckdb/upstream.zip > upstream.zip
+          echo 'b626ce714f0b693918ee8b504aa8c1136bd8e71312dc148abf5cff30ad1acf82  upstream.zip' | sha256sum -c -
+          unzip -q upstream.zip -d sdk
+      - name: Inspect Mach-O archive definitions using LLVM
+        run: |
+          set -euo pipefail
+          command -v llvm-nm || sudo apt-get update
+          command -v llvm-nm || sudo apt-get install -y llvm
+          count=0
+          failed=0
+          while IFS= read -r -d '' lib; do
+            count=$((count+1))
+            prefix="report/archive-$count"
+            printf '%s\n' "$lib" > "$prefix.path"
+            if ! llvm-nm --arch=arm64 --defined-only --extern-only "$lib" > "$prefix.defined" 2> "$prefix.errors"; then failed=1; fi
+            grep -Ei 'core.?functions|extensionloader|loadextension' "$prefix.defined" > "$prefix.core" || true
+          done < <(find sdk -name '*.a' -print0)
+          test "$count" -ge 3
+          exit "$failed"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: duckdb-linux-archive-inventory
+          path: report/

@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       apple_probes:
-        description: Run changed standalone CPython and DuckDB Apple probes
+        description: Run changed standalone CPython, science, Node and DuckDB Apple probes
         type: boolean
         default: false
 permissions:

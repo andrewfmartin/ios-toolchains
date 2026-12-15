@@ -6,18 +6,23 @@ import subprocess
 from pathlib import Path
 
 LANES = {
+    "public-node-provider": ["scripts/node-probe/inspect_sdk.py", "scripts/native-audit/arrow_closure.py", "scripts/native-audit/macho_inventory.py"],
+    "public-science-ownership": ["scripts/native-audit/science_ownership.py", "scripts/native-audit/macho_inventory.py", "scripts/native-audit/arrow_closure.py"],
     "public-arrow-closure": ["scripts/native-audit/arrow_closure.py", "scripts/native-audit/macho_inventory.py"],
     "public-interchange-contract": ["scripts/native-audit/*interchange*.py", "scripts/native-audit/reconcile_sdk.py"],
     "public-sdk-reconciliation": ["scripts/native-audit/reconcile_sdk.py"],
     "public-runtime-fixtures": ["scripts/runtime-acceptance"],
     "public-provider-contracts": ["scripts/native-audit/provider_contracts.py"],
     "public-duckdb-extension-evidence": ["scripts/native-audit/duckdb_extension_evidence.py"],
-    "public-pyarrow-source-gate": ["scripts/patch_pyarrow_ios.py", "scripts/verify-pyarrow-source.py", "scripts/prepare-pyarrow-ios.py"],
+    "public-pyarrow-source-gate": ["scripts/patch_pyarrow_ios.py", "scripts/verify-pyarrow-source.py", "scripts/prepare-pyarrow-ios.py", "scripts/*pyarrow_link_gate.py"],
     "public-offline-resources": ["scripts/native-audit/offline_resources.py"],
 }
 APPLE = {
+    "public-node-simulator": ["scripts/node-probe/session.m", "scripts/node-probe/simulator.sh"],
+    "public-science-simulator": ["scripts/python-session/science.c", "scripts/python-session/simulator.sh", "scripts/runtime-acceptance/science.py",
+                                 "scripts/stage-python-sdk.py", "scripts/native-audit/stage_science_probe.py", "scripts/native-audit/macho_inventory.py"],
     "duckdb-strict-link": ["scripts/duckdb-link"],
-    "python-session-simulator": ["scripts/python-session", "scripts/stage-python-sdk.py"],
+    "python-session-simulator": ["scripts/python-session/probe.c", "scripts/python-session/simulator.sh", "scripts/stage-python-sdk.py"],
 }
 
 
@@ -35,11 +40,13 @@ def launch(item):
     for r in runs:
         if r["status"] != "completed":
             return f"Active [{lane}]({r['url']})"
-    if runs and runs[0]["conclusion"] == "success":
+    if runs and runs[0]["conclusion"] in ("success", "failure"):
         r = runs[0]
         changed = run("git", "diff", "--name-only", r["headSha"], "HEAD", "--",
                       ".github/workflows/" + workflow, *paths)
         if not changed:
+            if r["conclusion"] == "failure":
+                return f"Blocked on unchanged failure [{lane}]({r['url']})"
             return f"Unchanged verified inputs [{lane}]({r['url']})"
     if run("gh", "api", f"repos/{repo}/commits/main", "--jq", ".sha") != os.environ["GITHUB_SHA"]:
         raise RuntimeError("main advanced during dispatch")

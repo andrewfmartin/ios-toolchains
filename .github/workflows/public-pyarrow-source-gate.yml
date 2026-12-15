@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - 'scripts/patch_pyarrow_ios.py'
+      - 'scripts/pyarrow_link_gate.py'
+      - 'scripts/test_pyarrow_link_gate.py'
       - 'scripts/prepare-pyarrow-ios.py'
       - '.github/workflows/public-pyarrow-source-gate.yml'
 permissions:
@@ -19,6 +21,7 @@ jobs:
       - run: |
           set -euo pipefail
           python3 -m py_compile scripts/patch_pyarrow_ios.py scripts/prepare-pyarrow-ios.py
+          python3 -m unittest discover -s scripts -p test_pyarrow_link_gate.py -v
           python3 scripts/verify-pyarrow-source.py --report source-gate.json
       - uses: actions/upload-artifact@v4
         if: always()

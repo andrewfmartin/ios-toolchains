@@ -221,3 +221,5 @@ Public Linux preservation run 49556430086 succeeded. All six native-evidence-<ru
 14:02 UTC: permanent PyArrow retrieval verified by 49557675230, artifact 16887132692 SHA256 c6c941893d23eab3f1b6c3fb3321c43184bacd7fd55997a819cf04ba1cd406fb; 209 findings per target resolved, 11084 exports each. Separate historical diagnostic preservation workflow added; failed runs remain failed and cannot authorize runtime. Pending execution.
 
 14:14 UTC: diagnostic preservation run 49558303601 succeeded, all seven releases verified. Historical SDK reconciliation and Arrow closure now consume permanent diagnostic ZIP with unchanged SHA. Direct preserved wheelhouse Linux verification added, pending execution. No native rebuild or private runner.
+
+14:24 UTC: direct preserved wheelhouse verification 49560749203 passed all outer/inner checksums, zero inventory errors; historical SDK reconciliation 49560768558 passed. Exact artifact receipts appended to native-run-register.json. No release authorization.

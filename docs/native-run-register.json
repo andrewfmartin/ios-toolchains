@@ -624,5 +624,47 @@
       }
     ],
     "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49471295211"
+  },
+  {
+    "id": 49557675230,
+    "revision": "d02b5a247a17d8f96b7dee78f5dc64288c0a247d",
+    "result": "success",
+    "name": "Permanent PyArrow closure regression",
+    "artifacts": [
+      {
+        "name": "arrow-symbol-closure",
+        "id": 16887132692,
+        "digest": "sha256:c6c941893d23eab3f1b6c3fb3321c43184bacd7fd55997a819cf04ba1cd406fb"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49557675230"
+  },
+  {
+    "id": 49560749203,
+    "revision": "6a23dc6b8bd978fd6c2d71eaa7a1c141614785f7",
+    "result": "success",
+    "name": "Preserved wheelhouse verification",
+    "artifacts": [
+      {
+        "name": "preserved-wheelhouse-inventory",
+        "id": 16891600116,
+        "digest": "sha256:b547b467d6439f9b0af7b3e64ffacb2492013e694b76e860eb950c2127f2916d"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49560749203"
+  },
+  {
+    "id": 49560768558,
+    "revision": "6a23dc6b8bd978fd6c2d71eaa7a1c141614785f7",
+    "result": "success",
+    "name": "Permanent historical SDK reconciliation",
+    "artifacts": [
+      {
+        "name": "sdk-reconciliation",
+        "id": 16889281381,
+        "digest": "sha256:35c6d1ac7140252544781ebd3658e7b3dedfff9dfc05ef70f819aa1d81a638d9"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49560768558"
   }
 ]

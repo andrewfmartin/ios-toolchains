@@ -15,4 +15,10 @@ See preservation-pins.json and native-run-register.json for exact evidence. Hist
 - CPython: native-evidence-49467811699-r1
 - Node: native-evidence-49470432165-r1
 - Arrow closure: native-evidence-49470357843-r1
-Historical failed diagnostics are separate, never acceptance evidence. Diagnostic preservation verified in 49558303601. Historical SDK consumers migrated to native-diagnostic-49396240300-r1. Direct preserved wheelhouse verification workflow added; execution pending. Optional simulator staging cache remains temporary; default staging regenerates from pinned inputs.
+Historical failed diagnostics are separate, never acceptance evidence. Diagnostic preservation verified in 49558303601. Historical SDK consumers migrated to native-diagnostic-49396240300-r1. Direct preserved wheelhouse verification passed 49560749203 (zero inventory errors); historical SDK reconciliation passed 49560768558. Optional simulator staging cache remains temporary; default staging regenerates from pinned inputs.
+
+## Execution order
+1. Linux ownership analysis and dependency closure from permanent inputs; do not rerun unchanged failing probes merely to reproduce known failures.
+2. Targeted PROJ normalization fix with asymmetric coordinates, inverse and offline resource checks.
+3. Dedicated worker integration and cancellation/recovery receipts, separate from UI Lab.
+4. Apple target probes only for changed hypotheses. Final app remains HOLD until full closure and authorization.

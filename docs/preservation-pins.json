@@ -1,0 +1,96 @@
+[
+  {
+    "id": 49466773809,
+    "revision": "776387b26c0720e564a873bdcad8c12195ada96c",
+    "result": "success",
+    "name": "Verify preserved DuckDB adapter links (no IPA)",
+    "artifacts": [
+      {
+        "name": "duckdb-strict-link-report",
+        "id": 16846865117,
+        "digest": "sha256:1d6ffb4e9153388ee8a107e24d565053f863d1bbfd715766b72882c9e52606e7"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49466773809"
+  },
+  {
+    "id": 49467624991,
+    "revision": "2741f3dcf8dd4b964e38d84bab37b4f391d4c616",
+    "result": "success",
+    "name": "Scientific Python advanced bindings",
+    "artifacts": [
+      {
+        "name": "advanced-pyarrow",
+        "id": 16846120412,
+        "digest": "sha256:ba785f95513286f09657d05dc6a861ad8b824d033c62a2b24fd008ae7f7bc87c"
+      },
+      {
+        "name": "arrow-sdk-preflight",
+        "id": 16845167758,
+        "digest": "sha256:61f56436ebc6101c6271249ce9418f0bfffa875b51e91c57c8ed8cf01438b96c"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49467624991"
+  },
+  {
+    "id": 49467811699,
+    "revision": "a12425d93c7e37b1dc380c348723ece6e4d8c87d",
+    "result": "success",
+    "name": "CPython 3.15.3 standalone simulator",
+    "artifacts": [
+      {
+        "name": "python-session-simulator",
+        "id": 16846450791,
+        "digest": "sha256:ce56608f4f29c9e750b2afdb93721e2a2bc23ad04a710e9f59431822d7f3ca7e"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49467811699"
+  },
+  {
+    "id": 49470062528,
+    "revision": "5d26c76e3dbe3c25eaec7ccd65c14847158779a0",
+    "result": "success",
+    "name": "Scientific wheelhouse replacement candidate",
+    "artifacts": [
+      {
+        "name": "replacement-inventory",
+        "id": 16847106737,
+        "digest": "sha256:e8a9c9bce375f7bcaac1141f03b2ddfca4921ab68972a890d5333e9eafab7215"
+      },
+      {
+        "name": "scientific-wheelhouse-candidate",
+        "id": 16845948636,
+        "digest": "sha256:0ccce2d8c6dc49ee3c9dfe2c918a8a05365bd4a2ffd16fca37a9c12d71d395a6"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49470062528"
+  },
+  {
+    "id": 49470357843,
+    "revision": "44b824e3d734251ee7ba302ff94a57a80191d4fa",
+    "result": "success",
+    "name": "Pinned PyArrow ordinal and export closure",
+    "artifacts": [
+      {
+        "name": "arrow-symbol-closure",
+        "id": 16846513273,
+        "digest": "sha256:1e0abf8d0df139547eb58c530f0c5b2d7b8cc84ace3ff0a177552ceddef6b2e5"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49470357843"
+  },
+  {
+    "id": 49470432165,
+    "revision": "6dd686da19d2dc8bc5c5950ab75a1d0355671a97",
+    "result": "success",
+    "name": "Node 26.12.1 standalone simulator",
+    "artifacts": [
+      {
+        "name": "node-session-simulator",
+        "id": 16847037008,
+        "digest": "sha256:09cbb99714a45d63620dba9e05e5db3d263fc7ab6a88f32d9b17cc0d23d11ee1"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49470432165"
+  }
+]

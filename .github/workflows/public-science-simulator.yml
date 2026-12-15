@@ -1,0 +1,62 @@
+name: Standalone scientific simulator acceptance
+on:
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      digest: ${{ steps.stage.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: stage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download science-python-unified-49331186174-1 --repo "$GITHUB_REPOSITORY" --pattern scientific-python-iphonesimulator.zip
+          echo 'f50c941a3cafdf4a5f63aa7c50ae4a23ed80e02df066f7e1f62c5303834b9a58  scientific-python-iphonesimulator.zip' | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16846120412/zip" > wheels.zip
+          echo 'ba785f95513286f09657d05dc6a861ad8b824d033c62a2b24fd008ae7f7bc87c  wheels.zip' | sha256sum -c -
+          if ! command -v llvm-nm; then sudo apt-get update && sudo apt-get install -y llvm; fi
+          python3 scripts/native-audit/stage_science_probe.py 2>&1 | tee stage.log
+          echo "digest=$(sha256sum site.zip | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stage-report
+          path: |
+            stage.log
+            stage.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simulator-input
+          path: site.zip
+          compression-level: 0
+          retention-days: 2
+  execute:
+    needs: stage
+    runs-on: macos-26
+    timeout-minutes: 15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: simulator-input
+      - run: |
+          echo '${{ needs.stage.outputs.digest }}  site.zip' | shasum -a 256 -c -
+          bash scripts/python-session/simulator.sh science
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: science-simulator-evidence
+          path: report/

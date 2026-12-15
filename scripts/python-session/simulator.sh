@@ -26,9 +26,23 @@ print(stats, list((stdlib/"lib-dynload").glob("math.*")))
 if not (stdlib/"encodings/__init__.py").is_file() or not (stdlib/"lib-dynload/math.cpython-315-iphonesimulator.so").is_file():
     raise SystemExit("Incomplete simulator stdlib")
 END
-xcrun --sdk iphonesimulator clang -target arm64-apple-ios16.0-simulator -isysroot "$(xcrun --sdk iphonesimulator --show-sdk-path)" -F"$sdk" -framework Python -Wl,-fatal_warnings,-rpath,"$sdk" scripts/python-session/probe.c -o probe
+source=probe
+if [[ ${1:-} == science ]]; then
+  source=science
+  unzip -q site.zip -d home/lib/python3.15/site-packages
+fi
+xcrun --sdk iphonesimulator clang -target arm64-apple-ios16.0-simulator -isysroot "$(xcrun --sdk iphonesimulator --show-sdk-path)" -F"$sdk" -framework Python -Wl,-fatal_warnings,-rpath,"$sdk" "scripts/python-session/$source.c" -o probe
 xcrun otool -L probe
 xcrun vtool -show-build probe
 sim=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; print(next(d["udid"] for r,ds in json.load(sys.stdin)["devices"].items() if ".iOS-26-" in r for d in ds if d["name"].startswith("iPhone")))')
 xcrun simctl boot "$sim"
+if [[ $source == science ]]; then
+  failed=0
+  for lane in arrow numeric storage geo; do
+    echo "Testing $lane"
+    if ! xcrun simctl spawn "$sim" "$PWD/probe" "$PWD/home" "$PWD/scripts/runtime-acceptance/science.py" "$lane" 2>&1 | tee "report/$lane.log"; then failed=1; fi
+    grep -Fx "PASS $lane 1" "report/$lane.log" || failed=1
+  done
+  exit "$failed"
+fi
 xcrun simctl spawn "$sim" "$PWD/probe" "$PWD/home"

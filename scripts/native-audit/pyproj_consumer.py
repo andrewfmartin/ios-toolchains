@@ -30,8 +30,7 @@ def patch_sources(src):
             'library_dirs if os.name != "nt" and sys.platform not in ("cygwin", "ios") else None')
 
 
-def stage(src, sdk, prefix, directory):
-    patch_sources(src)
+def link_provider(sdk, prefix, directory):
     preflight(sdk, prefix, directory, clang=subprocess.check_output(["xcrun", "--find", "clang"], text=True).strip())
     # Link only the typed facade and the original, verified archive. No static
     # PROJ archive is on the Cython consumers' library search path.
@@ -45,6 +44,12 @@ def stage(src, sdk, prefix, directory):
     exports = set(subprocess.check_output(["xcrun", "nm", "-gjU", str(lib)], text=True).splitlines())
     if exports != set((directory/"exports.txt").read_text().splitlines()):
         raise ValueError("shared PROJ public surface mismatch")
+    return lib
+
+
+def stage(src, sdk, prefix, directory):
+    patch_sources(src)
+    lib = link_provider(sdk, prefix, directory)
     (src/PACKAGE_IMAGE).parent.mkdir(exist_ok=True)
     shutil.copyfile(lib, src/PACKAGE_IMAGE)
     shutil.copytree(prefix/"share/proj", src/"pyproj/proj_dir/share/proj", dirs_exist_ok=True)

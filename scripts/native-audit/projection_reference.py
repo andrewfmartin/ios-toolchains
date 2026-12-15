@@ -56,5 +56,7 @@ if __name__ == "__main__":
         if pyproj.network.is_network_enabled() or Path(pyproj.datadir.get_data_dir()).resolve() != folder:
             raise ValueError("unexpected PROJ resource root or network")
         print("Linux host", pyproj.__version__, pyproj.proj_version_str, "target database", metadata.get("PROJ.VERSION"))
+        if os.getenv("EXPECT_PROJ") and pyproj.proj_version_str != os.environ["EXPECT_PROJ"]:
+            raise ValueError("Unexpected linked PROJ version")
         verify(pyproj.Transformer)
         print("Offline reference passed on Linux only")

@@ -1,4 +1,5 @@
 name: Standalone scientific simulator acceptance
+run-name: ${{ inputs.geo_only && 'Spatial only' || 'Full science simulator' }}
 on:
   workflow_dispatch:
     inputs:

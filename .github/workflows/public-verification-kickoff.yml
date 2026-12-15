@@ -24,4 +24,5 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - run: python3 -m unittest discover -s scripts -p test_public_verification.py -v
       - run: python3 scripts/public-verification.py

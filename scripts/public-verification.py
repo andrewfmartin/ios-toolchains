@@ -6,6 +6,8 @@ import subprocess
 from pathlib import Path
 
 LANES = {
+    "public-wheelhouse-candidate": ["scripts/replace-pyarrow-wheel.py", "scripts/extend-scientific-wheelhouse.py",
+                                    "scripts/native-audit/wheelhouse_inventory.py", "scripts/native-audit/macho_inventory.py"],
     "public-node-provider": ["scripts/node-probe/inspect_sdk.py", "scripts/native-audit/arrow_closure.py", "scripts/native-audit/macho_inventory.py"],
     "public-science-ownership": ["scripts/native-audit/science_ownership.py", "scripts/native-audit/macho_inventory.py", "scripts/native-audit/arrow_closure.py"],
     "public-arrow-closure": ["scripts/verify-pyarrow-ios-linkage.py", "scripts/pyarrow_link_gate.py", "scripts/native-audit/arrow_closure.py", "scripts/native-audit/macho_inventory.py"],
@@ -36,7 +38,7 @@ def launch(item):
     repo = os.environ["GITHUB_REPOSITORY"]
     runs = json.loads(run("gh", "run", "list", "--workflow", workflow, "--repo", repo,
                           "--branch", "main", "--limit", "100",
-                          "--json", "status,headSha,conclusion,url,databaseId"))
+                          "--json", "status,headSha,conclusion,url,databaseId,displayTitle"))
     for r in runs:
         if r["status"] != "completed":
             return f"Active [{lane}]({r['url']})"
@@ -45,6 +47,8 @@ def launch(item):
         changed = run("git", "diff", "--name-only", r["headSha"], "HEAD", "--",
                       ".github/workflows/" + workflow, *paths)
         if not changed:
+            if lane=="public-science-simulator" and r["displayTitle"].startswith("Spatial only"):
+                return f"Partial spatial run [{lane}]({r['url']}). Full acceptance requires review."
             if r["conclusion"] == "failure":
                 return f"Blocked on unchanged failure [{lane}]({r['url']})"
             return f"Unchanged verified inputs [{lane}]({r['url']})"

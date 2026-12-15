@@ -2,6 +2,7 @@
 #include <pthread.h>
 #include <stdio.h>
 #include <unistd.h>
+#include <poll.h>
 extern int node_ios_main(int,char **);
 extern int ios_system(const char *);
 extern void ios_switchSession(const void *);
@@ -13,7 +14,7 @@ extern void initializeEnvironment(void);
 int probe_node(int argc, char **argv) { return node_ios_main(argc,argv); }
 static char session[]="probe";
 static char concurrent[]="peer";
-static FILE *output;
+static int ready[2];
 static int test(const char *cmd,int expected,const char *text) {
     FILE *in=fopen("/dev/null","r"), *out=tmpfile();
     if (!in || !out) return 1;
@@ -38,17 +39,24 @@ static void *peer(void *unused) {
 }
 static void *interrupt(void *unused) {
     @autoreleasepool {
-        for (int i=0;i<400;i++) {
-            char buffer[16]={0};
-            if (pread(fileno(output),buffer,6,0)==6 && !memcmp(buffer,"READY\n",6)) {
-                ios_switchSession(session);
-                ios_setContext(session);
-                fprintf(stderr,"streamed READY before completion, interrupting\n");
-                ios_kill();
-                return NULL;
-            }
-            usleep(25000);
+        // Wait for actual output. Cold simulator startup under contention
+        // can outlast the former ten second polling budget.
+        struct pollfd fd = {ready[0], POLLIN, 0};
+        char buffer[6];
+        size_t used = 0;
+        while (used < sizeof(buffer) && poll(&fd,1,60000)>0) {
+            ssize_t n = read(ready[0],buffer+used,sizeof(buffer)-used);
+            if (n<=0) break;
+            used += n;
         }
+        if (used==6 && !memcmp(buffer,"READY\n",6)) {
+            ios_switchSession(session);
+            ios_setContext(session);
+            fprintf(stderr,"streamed READY before completion, interrupting\n");
+            fprintf(stderr,"ios_kill result=%d\n",ios_kill());
+            return NULL;
+        }
+        fprintf(stderr,"readiness failure bytes=%zu\n",used);
         return (void *)1;
     }
 }
@@ -65,7 +73,8 @@ int main(void) {
         void *result;
         pthread_join(other,&result);
         if(rc || result) return 5;
-        output=tmpfile();
+        if (pipe(ready)) return 6;
+        FILE *output=fdopen(ready[1],"w");
         FILE *in=fopen("/dev/null","r");
         if(!output || !in) return 6;
         ios_setStreams(in,output,stderr);
@@ -74,6 +83,7 @@ int main(void) {
         pthread_join(other,&result);
         fprintf(stderr,"interrupted rc=%d\n",rc);
         fclose(output);
+        close(ready[0]);
         fclose(in);
         if(rc!=130 || result) return 8;
         return test("node -e 'console.log(6*7)'",0,"42\n");

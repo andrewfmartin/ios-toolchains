@@ -28,7 +28,7 @@ jobs:
           set -euo pipefail
           gh release download science-python-unified-49331186174-1 --repo "$GITHUB_REPOSITORY" --pattern "scientific-python-$SDK.zip" --output science.zip
           echo "$DIGEST  science.zip" | sha256sum -c -
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16846120412/zip" > wheels.zip
+          gh release download native-evidence-49467624991-r1 --repo "$GITHUB_REPOSITORY" --pattern advanced-pyarrow-16846120412.zip --output wheels.zip
           echo 'ba785f95513286f09657d05dc6a861ad8b824d033c62a2b24fd008ae7f7bc87c  wheels.zip' | sha256sum -c -
           if ! command -v llvm-nm; then sudo apt-get update && sudo apt-get install -y llvm; fi
           python3 scripts/native-audit/science_ownership.py "$SDK" 2>&1 | tee ownership.log

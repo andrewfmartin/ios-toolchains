@@ -18,7 +18,7 @@ jobs:
           set -euo pipefail
           mkdir inputs
           gh release download science-python-unified-49331186174-1 --repo "$GITHUB_REPOSITORY" --pattern "scientific-python-*.zip" --pattern closure.json --dir inputs
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16846120412/zip" > inputs/wheels.zip
+          gh release download native-evidence-49467624991-r1 --repo "$GITHUB_REPOSITORY" --pattern advanced-pyarrow-16846120412.zip --output inputs/wheels.zip
           (cd inputs && sha256sum -c - <<'PINS'
           3d5636bca8be219d1cafe2102534c7893da0c04dd706ee5dfbea543985670d2f  closure.json
           e07f91f19a42f30caa234ff1a519f5d6e9ad4717f217b3db01561c6691aa7be6  scientific-python-iphoneos.zip

@@ -18,7 +18,7 @@ jobs:
         run: |
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16810827675/zip" > old.zip
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16846120412/zip" > wheels.zip
+          gh release download native-evidence-49467624991-r1 --repo "$GITHUB_REPOSITORY" --pattern advanced-pyarrow-16846120412.zip --output wheels.zip
           echo '9d3e61195015f9ccc01e2c64bd04f2077837410cb4f19e8a2d4e790ba6eca4cf  old.zip' | sha256sum -c -
           echo 'ba785f95513286f09657d05dc6a861ad8b824d033c62a2b24fd008ae7f7bc87c  wheels.zip' | sha256sum -c -
           unzip -p old.zip sdk-provider-audit.json > old.json

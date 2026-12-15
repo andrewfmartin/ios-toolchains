@@ -30,12 +30,18 @@ jobs:
           set -euo pipefail
           if ! command -v llvm-nm; then sudo apt-get update && sudo apt-get install -y llvm; fi
           clang --version
-          python3 scripts/native-audit/proj_provider.py ${{ matrix.sdk }} proj/${{ matrix.sdk }} report 2>&1 | tee preflight.log
+          python3 scripts/native-audit/proj_provider.py ${{ matrix.sdk }} proj/${{ matrix.sdk }} report --nm llvm-nm 2>&1 | tee preflight.log
+      - name: Compile and check upstream pyproj Cython references on Linux
+        if: matrix.sdk == 'iphoneos'
+        run: |
+          set -euo pipefail
+          bash scripts/native-audit/preflight_pyproj.sh 2>&1 | tee consumer.log
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: proj-api-${{ matrix.sdk }}
           path: |
             preflight.log
+            consumer.log
             report/preflight.json
             report/exports.txt

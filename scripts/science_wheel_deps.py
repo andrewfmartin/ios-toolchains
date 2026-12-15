@@ -35,14 +35,11 @@ def settings(pkg,target,src,env):
         s=s[:start]+"numpy_incdir = run_command(py, ['-c', 'import os; print(os.environ[\"BLI_NUMPY_INCLUDE\"])'], check: true).stdout().strip()\nnumpy_dep = declare_dependency(include_directories: include_directories(numpy_incdir), version: '2.5.5')\n\n"+s[end:]
         f.write_text(s); vals["BLI_GEOS_PREFIX"]=str(g)
     elif pkg=="pyproj":
-        g=prefix("proj"); vals.update(PROJ_DIR=str(g),PROJ_VERSION="9.6.2",LDFLAGS="-lc++ -lsqlite3")
-        # Embed actual offline CRS data using the upstream package-data path.
-        internal=src/"pyproj/proj_dir/share/proj"; internal.mkdir(parents=True,exist_ok=True)
-        import shutil
-        shutil.copytree(g/"share/proj",internal,dirs_exist_ok=True)
-        vals["PROJ_WHEEL"]="1"
-        # Static target libraries need no runtime search directory.
-        patch("setup.py", 'library_dirs if os.name != "nt" and sys.platform != "cygwin" else None', 'library_dirs if os.name != "nt" and sys.platform not in ("cygwin", "ios") else None')
+        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent/"native-audit"))
+        from pyproj_consumer import stage
+        vals.update(stage(src, sdk, prefix("proj"), d/"proj-shared"/sdk))
+        check=pathlib.Path(__file__).resolve().with_name("verify-ios-python-link.py")
+        env["CIBW_BEFORE_BUILD_IOS"]="python "+shlex.quote(str(check))
     elif pkg=="lxml":
         x=prefix("libxml2"); t=prefix("libxslt")
         vals["XML2_CONFIG"]=config("xml2-config","2.14.6",f"-I{x}/include/libxml2",f"-L{x}/lib -lxml2 -liconv -lm")

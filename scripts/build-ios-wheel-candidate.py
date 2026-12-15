@@ -43,7 +43,7 @@ for target in targets:
     matches=[u for u in data["urls"] if not u.get("yanked") and compatible(u["filename"],target)]
     # PyArrow must be built against the explicitly staged repaired Arrow SDKs.
     # A compatible upstream wheel cannot establish that provenance.
-    if matches and pkg!="pyarrow" and not (pkg=="scipy" and os.environ.get("BLI_SCIPY_ENABLE_FORTRAN")=="1"):
+    if matches and pkg not in ("pyarrow","pyproj") and not (pkg=="scipy" and os.environ.get("BLI_SCIPY_ENABLE_FORTRAN")=="1"):
         u=sorted(matches,key=lambda a:a["filename"])[0]
         p=out/u["filename"]
         if not p.exists(): download(u,out)
@@ -59,6 +59,8 @@ if need:
     s=src[0]; archive=download(s,work)
     lock["source"]={"url":s["url"],"sha256":s["digests"]["sha256"],"filename":s["filename"]}
     (out/"lock.json").write_text(json.dumps(lock,indent=2))
+    if pkg=="pyproj" and lock["source"]["sha256"] != "efa59725bba68bf97fa808b61302df32934acdceb6a5c92a8dd0e71dc266a876":
+        raise RuntimeError("unexpected pyproj sdist")
     unpack=work/"source"; unpack.mkdir()
     with tarfile.open(archive) as t: t.extractall(unpack,filter="data")
     roots=list(unpack.iterdir())
@@ -109,6 +111,8 @@ environment = { IPHONEOS_DEPLOYMENT_TARGET = "16.0", PKG_CONFIG_PATH = "", PKG_C
         env["CIBW_TEST_SKIP"]="*"
         if pkg=="numpy": env["CIBW_CONFIG_SETTINGS_IOS"]="setup-args=-Dblas=accelerate setup-args=-Dlapack=accelerate setup-args=-Duse-ilp64=false setup-args=-Dallow-noblas=false"
         build_src=roots[0]
+        if pkg=="pyproj" and not (root/".build/deps/numpy"/target.removeprefix("arm64_")).is_dir():
+            raise RuntimeError("Missing staged dependencies for canonical PROJ")
         if (root/".build/deps/numpy").exists():
             # Isolate source patches between device and simulator.
             build_src=work/target
@@ -156,6 +160,11 @@ for wheel in sorted(out.glob("*.whl")):
             if not mins or any(Version(x)>Version("16.0") for x in mins): raise RuntimeError(f"Unsupported deployment minimum: {p} {mins}")
             links=subprocess.check_output(["xcrun","otool","-L",str(tmp)],text=True)
             record["binaries"].append({"path":str(p),"platforms":sorted(set(platforms)),"minos":sorted(set(mins)),"dependencies":links})
+    if pkg=="pyproj":
+        from pyproj_consumer import audit
+        target, = applicable
+        sdk = target.removeprefix("arm64_")
+        audit(wheel, sdk, root/".build/deps/proj-shared"/sdk)
     report.append(record)
 (out/"binary-audit.json").write_text(json.dumps(report,indent=2))
 (out/"lock.json").write_text(json.dumps(lock,indent=2))

@@ -78,24 +78,90 @@ def symbols(tool, file, options):
     return {words[-1] for line in result.splitlines() if (words := line.split()) and words[-1].startswith("_")}
 
 
-def preflight(sdk, prefix, folder, clang="clang", nm="llvm-nm"):
+def members(data):
+    """Read the BSD extended names used in the two pinned Darwin archives."""
+    if not data.startswith(b"!<arch>\n"):
+        raise ValueError("not a regular archive")
+    pos = 8
+    while pos < len(data):
+        h = data[pos:pos+60]
+        if len(h) != 60 or h[58:] != b"`\n":
+            raise ValueError("invalid member header")
+        size = int(h[48:58])
+        offset = int(h[3:16]) if h.startswith(b"#1/") else 0
+        pos += 60
+        if not 0 <= offset < size or pos+size > len(data):
+            raise ValueError("invalid member bounds")
+        name = data[pos:pos+offset].rstrip(b"\x00") if offset else h[:16].rstrip(b" /")
+        if not name.startswith(b"__.SYMDEF"):
+            yield name.decode(), data[pos+offset:pos+size]
+        pos += size + size % 2
+
+
+def table(blob, sdk):
+    import struct
     from macho_inventory import inspect
+    metadata = inspect(blob)
+    if not metadata or metadata["kind"] != 1:
+        raise ValueError("missing relocatable object")
+    version, = metadata["build_versions"]
+    if version["platform"] != (2 if sdk == "iphoneos" else 7) or version["minimum"] != 0x100000:
+        raise ValueError(f"unexpected build version: {version}")
+    pos, tables = 32, []
+    for _ in range(struct.unpack_from("<I", blob, 16)[0]):
+        cmd, size = struct.unpack_from("<II", blob, pos)
+        if cmd == 2:
+            if size != 24:
+                raise ValueError("bad symbol table")
+            tables.append(struct.unpack_from("<4I", blob, pos+8))
+        pos += size
+    (start, count, strings, length), = tables
+    if start+16*count > len(blob) or strings+length > len(blob):
+        raise ValueError("out-of-bounds table")
+    for i in range(count):
+        offset, kind = struct.unpack_from("<IB", blob, start+i*16)
+        if not kind & 1 or kind & 0xe0:
+            continue
+        if not 0 < offset < length:
+            raise ValueError("invalid symbol offset")
+        end = blob.index(0, strings+offset, strings+length)
+        yield blob[strings+offset:end].decode(), kind
+
+
+ARCHIVES = {
+    "iphoneos": "85480f9af53604839c74ef79de3479ec7ac3a78aeb28c30246b7bfded958c9e9",
+    "iphonesimulator": "843a8a2e36f7013f8f4e6caa66a1d94724c3bfd11282592d396e4aebad7f1e17",
+}
+
+
+def preflight(sdk, prefix, folder, clang="clang", nm=None):
     functions = generate(sdk, prefix, folder, clang)
     obj = folder/"provider.o"
     archive = prefix/"lib/libproj.a"
     database = prefix/"share/proj/proj.db"
     if hashlib.sha256(database.read_bytes()).hexdigest() != DATABASE:
         raise ValueError("unexpected offline database")
-    metadata = inspect(obj.read_bytes())
-    version, = metadata["build_versions"]
-    if version["platform"] != (2 if sdk == "iphoneos" else 7) or version["minimum"] != 0x100000:
-        raise ValueError("wrong bridge target")
-    provided = symbols(nm, archive, ["-g", "--defined-only"])
-    defined = symbols(nm, obj, ["-g", "--defined-only"])
-    consumed = symbols(nm, obj, ["--undefined-only"])
+    if hashlib.sha256(archive.read_bytes()).hexdigest() != ARCHIVES[sdk]:
+        raise ValueError("unexpected archive")
     required = {"_"+s for s in functions}
+    provided, private = set(), set()
+    count = 0
+    for member, blob in members(archive.read_bytes()):
+        count += 1
+        for name, kind in table(blob, sdk):
+            if name in required and kind & 0xe == 0xe:
+                if name in provided:
+                    raise ValueError("duplicate owner for "+name)
+                provided.add(name)
+                if kind & 0x10:
+                    private.add(name)
+    result = list(table(obj.read_bytes(), sdk))
+    defined = {s for s, kind in result if kind & 0x1e == 0xe}
+    consumed = {s for s, kind in result if not kind & 0xe}
+    if nm and provided != required.intersection(symbols(nm, archive, ["-g", "--defined-only"])):
+        raise ValueError("llvm-nm disagrees with archive parser")
     exports = set((folder/"exports.txt").read_text().splitlines())
-    report = dict(target=sdk, required=len(required), exports=len(exports), missing=sorted(required-provided),
+    report = dict(target=sdk, members=count, privateExtern=len(private), required=len(required), exports=len(exports), missing=sorted(required-provided),
                   unexpectedExports=sorted(defined-exports), missingExports=sorted(exports-defined),
                   unreferenced=sorted(required-consumed), database=DATABASE,
                   archive=hashlib.sha256(archive.read_bytes()).hexdigest(), runtimeAccepted=False)
@@ -109,7 +175,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sdk", choices=TARGETS)
     parser.add_argument("prefix", type=Path)
-    parser.add_argument("output", type=Path)
-    parser.add_argument("--nm", default="llvm-nm")
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("--nm")
     parser.add_argument("--clang", default="clang")
     preflight(**vars(parser.parse_args()))

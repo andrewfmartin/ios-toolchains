@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 LANES = {
+    "public-arrow-closure": ["scripts/native-audit/arrow_closure.py", "scripts/native-audit/macho_inventory.py"],
     "public-interchange-contract": ["scripts/native-audit/*interchange*.py", "scripts/native-audit/reconcile_sdk.py"],
     "public-sdk-reconciliation": ["scripts/native-audit/reconcile_sdk.py"],
     "public-runtime-fixtures": ["scripts/runtime-acceptance"],

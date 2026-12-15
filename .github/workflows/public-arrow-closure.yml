@@ -1,0 +1,34 @@
+name: Pinned PyArrow ordinal and export closure
+on:
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check retained evidence and both replacement wheels
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16810827675/zip" > old.zip
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16846120412/zip" > wheels.zip
+          echo '9d3e61195015f9ccc01e2c64bd04f2077837410cb4f19e8a2d4e790ba6eca4cf  old.zip' | sha256sum -c -
+          echo 'ba785f95513286f09657d05dc6a861ad8b824d033c62a2b24fd008ae7f7bc87c  wheels.zip' | sha256sum -c -
+          unzip -p old.zip sdk-provider-audit.json > old.json
+          if ! command -v llvm-objdump; then sudo apt-get update && sudo apt-get install -y llvm; fi
+          llvm-objdump --version
+          python3 scripts/native-audit/arrow_closure.py old.json wheels.zip 2>&1 | tee closure.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arrow-symbol-closure
+          path: |
+            arrow-closure.json
+            closure.log

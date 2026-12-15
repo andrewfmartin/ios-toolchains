@@ -1,0 +1,628 @@
+[
+  {
+    "id": 49318620921,
+    "revision": "a11817842da9519c887a287fbc0ca5f5360ca547",
+    "result": "success",
+    "name": "SciPy with native Fortran and OpenBLAS",
+    "artifacts": [
+      {
+        "name": "scipy-fortran-openblas-fortran-lapack",
+        "id": 16774773717,
+        "digest": "sha256:aa0672f2b7f9d3fa40f21ee918bf46364a1296e429c7d0bbc23804b580eeef53"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49318620921"
+  },
+  {
+    "id": 49371537551,
+    "revision": "ebf4e8b119f4e9326d1ff9a3fb0f0991fc8e16e2",
+    "result": "success",
+    "name": "Repair Arrow 26 bundled dependencies only",
+    "artifacts": [
+      {
+        "name": "arrow26-repair-iphoneos",
+        "id": 16800202714,
+        "digest": "sha256:45b04249e1287c9531858de0debe340a30a00f89fb70db95d6c316552c3ba326"
+      },
+      {
+        "name": "arrow-repair-preflight-iphoneos",
+        "id": 16800171024,
+        "digest": "sha256:51998b8430fa8a0fbe70e7f63ea9723bb3f4bc60fb09bd6dee4cf3cfd9c3dc15"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49371537551"
+  },
+  {
+    "id": 49384589171,
+    "revision": "f18fdad97d9408688deba69a8dfa0c796fc8fd48",
+    "result": "success",
+    "name": "Repair Arrow 26 bundled dependencies only",
+    "artifacts": [
+      {
+        "name": "arrow26-repair-iphonesimulator",
+        "id": 16809450484,
+        "digest": "sha256:156bbb747664c1a0e35bf8685f5132cdc1325b28966269943dca5848c2180c1e"
+      },
+      {
+        "name": "arrow-repair-preflight-iphonesimulator",
+        "id": 16806203585,
+        "digest": "sha256:25cbca1cbcb8af2e54ff19b74bf3662294e272a106f74bb9192c2fc187097d7b"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49384589171"
+  },
+  {
+    "id": 49396240300,
+    "revision": "4130ef3fe50ba360b4040850453557eebed1dea5",
+    "result": "failure",
+    "name": "Public Apple SDK and Python provider verification",
+    "artifacts": [
+      {
+        "name": "sdk-provider-audit",
+        "id": 16810827675,
+        "digest": "sha256:9d3e61195015f9ccc01e2c64bd04f2077837410cb4f19e8a2d4e790ba6eca4cf"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49396240300"
+  },
+  {
+    "id": 49397499309,
+    "revision": "6bd5bdb8ddc4b0d401af5bd19e36b6c40655612a",
+    "result": "success",
+    "name": "Public offline resource verification",
+    "artifacts": [
+      {
+        "name": "offline-resource-inventory",
+        "id": 16812032104,
+        "digest": "sha256:a7d51a89fb8d33a684cc9517321149002fd95f18dc4be960ad490ee0040399ab"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49397499309"
+  },
+  {
+    "id": 49462746572,
+    "revision": "b90a03c42ca716d41a2a40a93c445c233a1abfe9",
+    "result": "success",
+    "name": "Public Python import and SDK provider contracts (Linux)",
+    "artifacts": [
+      {
+        "name": "provider-contracts",
+        "id": 16844261605,
+        "digest": "sha256:2b41bf02ceec6ac7d09f9fe546ef8c3f614b013529a6ad36d2ab513b9c2f145f"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49462746572"
+  },
+  {
+    "id": 49462750134,
+    "revision": "b90a03c42ca716d41a2a40a93c445c233a1abfe9",
+    "result": "success",
+    "name": "Public isolated CMake strict link probe",
+    "artifacts": [
+      {
+        "name": "cmake-link-probe-iphoneos",
+        "id": 16843965429,
+        "digest": "sha256:5d60a37f9ed4fc772e1b17984a2fe05ab129f7e7df7632cb4d635da7230bde0c"
+      },
+      {
+        "name": "cmake-link-probe-iphonesimulator",
+        "id": 16841824786,
+        "digest": "sha256:2d32b0084956ecbf06f9540690592ab313af711d6cfdcabf43f63fb4a51ec974"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49462750134"
+  },
+  {
+    "id": 49463680669,
+    "revision": "e05b332ebd6b31c323e8aaec977235cadd59610f",
+    "result": "success",
+    "name": "Public DuckDB preserved archive Linux inventory",
+    "artifacts": [
+      {
+        "name": "duckdb-linux-archive-inventory",
+        "id": 16843279750,
+        "digest": "sha256:e4cbf1ee2dd124fba9d2f50baa2521febbf5abd8df032b6a7323871a97bea4c8"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49463680669"
+  },
+  {
+    "id": 49463684758,
+    "revision": "e05b332ebd6b31c323e8aaec977235cadd59610f",
+    "result": "failure",
+    "name": "DuckDB runtime diagnostics (preserved SDK, no IPA)",
+    "artifacts": [
+      {
+        "name": "duckdb-runtime-diagnostics",
+        "id": 16844380605,
+        "digest": "sha256:9ebe3491c8f84e8f5dae53da209ba9a6e33c3fe3e155b2767d6e2407a6416a2d"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49463684758"
+  },
+  {
+    "id": 49464395047,
+    "revision": "22640b6e8e1d4b1dd14e1a860ac8c90beb45a382",
+    "result": "failure",
+    "name": "Public DuckDB static registration probe",
+    "artifacts": [
+      {
+        "name": "duckdb-static-registration-probe",
+        "id": 16844381208,
+        "digest": "sha256:99b11456697a288c2f9e974a18bf12427be68c979f36ef1caaf8363251e23e73"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49464395047"
+  },
+  {
+    "id": 49466591654,
+    "revision": "78c356cc32d4aea7d40a6f49041272d281d5d3cc",
+    "result": "success",
+    "name": "Public DuckDB extension evidence reconciliation",
+    "artifacts": [
+      {
+        "name": "duckdb-extension-evidence",
+        "id": 16844484435,
+        "digest": "sha256:bced9657fedec423011fadd26c254e48429d9dab96dfa34e5cfbceb39f1d0cc2"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49466591654"
+  },
+  {
+    "id": 49466773809,
+    "revision": "776387b26c0720e564a873bdcad8c12195ada96c",
+    "result": "success",
+    "name": "Verify preserved DuckDB adapter links (no IPA)",
+    "artifacts": [
+      {
+        "name": "duckdb-strict-link-report",
+        "id": 16846865117,
+        "digest": "sha256:1d6ffb4e9153388ee8a107e24d565053f863d1bbfd715766b72882c9e52606e7"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49466773809"
+  },
+  {
+    "id": 49467064520,
+    "revision": "ef651d94f5ffde2a2b33c12eb561dedfd9da0d8f",
+    "result": "failure",
+    "name": "Scientific Python advanced bindings",
+    "artifacts": [
+      {
+        "name": "arrow-sdk-preflight",
+        "id": 16846255362,
+        "digest": "sha256:96d1b087b1bd95da6223ac40a64dbd1aae16e1478085b1e48ee6f4f95d7dde71"
+      },
+      {
+        "name": "advanced-pyarrow",
+        "id": 16845307484,
+        "digest": "sha256:498863e49e06ceeb253c79d886f92f701ba387826cbb5b8400544698e9f66e11"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49467064520"
+  },
+  {
+    "id": 49467065400,
+    "revision": "ef651d94f5ffde2a2b33c12eb561dedfd9da0d8f",
+    "result": "success",
+    "name": "Public PyArrow source gate",
+    "artifacts": [
+      {
+        "name": "pyarrow-source-gate",
+        "id": 16844997483,
+        "digest": "sha256:361eb39bce72d2eb4968d50a6fcd605a2b4ff17b8af605e8090c35d678d6afc0"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49467065400"
+  },
+  {
+    "id": 49467279390,
+    "revision": "65a94f33950bbea020ecafda657c36ec9c41c36b",
+    "result": "failure",
+    "name": "CPython 3.15.3 standalone simulator",
+    "artifacts": [
+      {
+        "name": "python-session-simulator",
+        "id": 16846180335,
+        "digest": "sha256:9e4212cd827b18266d983ee4d9486fb8915472842c4f60a35c4f3d0f489eeedb"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49467279390"
+  },
+  {
+    "id": 49467338948,
+    "revision": "2741f3dcf8dd4b964e38d84bab37b4f391d4c616",
+    "result": "success",
+    "name": "Scientific Python advanced bindings",
+    "artifacts": [
+      {
+        "name": "advanced-pyarrow",
+        "id": 16844894511,
+        "digest": "sha256:2f3a9d835a47577169c77f2ead927964de4f8e7325f606aabe8b09056f640404"
+      },
+      {
+        "name": "arrow-sdk-preflight",
+        "id": 16844289109,
+        "digest": "sha256:a7f432f558f81994815fa8c5b311b78684066748fa7d3684f38c8afbd946655c"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49467338948"
+  },
+  {
+    "id": 49467624991,
+    "revision": "2741f3dcf8dd4b964e38d84bab37b4f391d4c616",
+    "result": "success",
+    "name": "Scientific Python advanced bindings",
+    "artifacts": [
+      {
+        "name": "advanced-pyarrow",
+        "id": 16846120412,
+        "digest": "sha256:ba785f95513286f09657d05dc6a861ad8b824d033c62a2b24fd008ae7f7bc87c"
+      },
+      {
+        "name": "arrow-sdk-preflight",
+        "id": 16845167758,
+        "digest": "sha256:61f56436ebc6101c6271249ce9418f0bfffa875b51e91c57c8ed8cf01438b96c"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49467624991"
+  },
+  {
+    "id": 49467811699,
+    "revision": "a12425d93c7e37b1dc380c348723ece6e4d8c87d",
+    "result": "success",
+    "name": "CPython 3.15.3 standalone simulator",
+    "artifacts": [
+      {
+        "name": "python-session-simulator",
+        "id": 16846450791,
+        "digest": "sha256:ce56608f4f29c9e750b2afdb93721e2a2bc23ad04a710e9f59431822d7f3ca7e"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49467811699"
+  },
+  {
+    "id": 49468166687,
+    "revision": "c57b9c6ead36516d6f176a06ec260612d8abd351",
+    "result": "success",
+    "name": "Public parallel verification kickoff (no IPA)",
+    "artifacts": [],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49468166687"
+  },
+  {
+    "id": 49468168172,
+    "revision": "c57b9c6ead36516d6f176a06ec260612d8abd351",
+    "result": "success",
+    "name": "Public provider interchange contract",
+    "artifacts": [],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49468168172"
+  },
+  {
+    "id": 49468168180,
+    "revision": "c57b9c6ead36516d6f176a06ec260612d8abd351",
+    "result": "success",
+    "name": "Native Mach-O inventory self-tests (Linux)",
+    "artifacts": [],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49468168180"
+  },
+  {
+    "id": 49468168192,
+    "revision": "c57b9c6ead36516d6f176a06ec260612d8abd351",
+    "result": "success",
+    "name": "Public runtime acceptance fixture validation",
+    "artifacts": [
+      {
+        "name": "target-runtime-acceptance-fixtures",
+        "id": 16845896392,
+        "digest": "sha256:08f131993e46f8d2a3bdc9db1f14e69b91b58304c657ed6e51212ce0eed7757f"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49468168192"
+  },
+  {
+    "id": 49468184625,
+    "revision": "c57b9c6ead36516d6f176a06ec260612d8abd351",
+    "result": "success",
+    "name": "Public SDK findings reconciliation",
+    "artifacts": [
+      {
+        "name": "sdk-reconciliation",
+        "id": 16845063468,
+        "digest": "sha256:9f84aab6370f2df4cc9233263a50237a0609d8c654f35330bbcd5d14025d3edb"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49468184625"
+  },
+  {
+    "id": 49468363840,
+    "revision": "510c7f082814e16144482fdd55171822167523fe",
+    "result": "success",
+    "name": "Native Mach-O inventory self-tests (Linux)",
+    "artifacts": [],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49468363840"
+  },
+  {
+    "id": 49468369844,
+    "revision": "510c7f082814e16144482fdd55171822167523fe",
+    "result": "success",
+    "name": "Pinned PyArrow ordinal and export closure",
+    "artifacts": [
+      {
+        "name": "arrow-symbol-closure",
+        "id": 16845636354,
+        "digest": "sha256:39bc2c59ba27ad1145f2f2bd01e52388d7fd6199fb4aed0de39ef97d6bdc140a"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49468369844"
+  },
+  {
+    "id": 49468576172,
+    "revision": "2b69138d87b813303782c3728bb552223605815a",
+    "result": "success",
+    "name": "Native Mach-O inventory self-tests (Linux)",
+    "artifacts": [],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49468576172"
+  },
+  {
+    "id": 49468581773,
+    "revision": "2b69138d87b813303782c3728bb552223605815a",
+    "result": "failure",
+    "name": "Standalone scientific simulator acceptance",
+    "artifacts": [
+      {
+        "name": "simulator-input",
+        "id": 16846660325,
+        "digest": "sha256:263fcb42ff118244a2e136050f757f808a2f8fa0b24086b6b63d677eba524a96"
+      },
+      {
+        "name": "stage-report",
+        "id": 16846530457,
+        "digest": "sha256:fe792c50cec8e4939dffbce3cb805bfbed2b44e1022c35099b9e35899505e12e"
+      },
+      {
+        "name": "science-simulator-evidence",
+        "id": 16846077599,
+        "digest": "sha256:f46d2cecc08d93312da3ed38d80dc5c70f9ca6a74f478162ad9532c68569d0b8"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49468581773"
+  },
+  {
+    "id": 49468839938,
+    "revision": "9329a4efe383045c5c735c3f217525bcce3ae8b9",
+    "result": "success",
+    "name": "Native Mach-O inventory self-tests (Linux)",
+    "artifacts": [],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49468839938"
+  },
+  {
+    "id": 49468845822,
+    "revision": "9329a4efe383045c5c735c3f217525bcce3ae8b9",
+    "result": "failure",
+    "name": "Scientific runtime ownership and ordinals",
+    "artifacts": [
+      {
+        "name": "ownership-iphoneos",
+        "id": 16846770113,
+        "digest": "sha256:5b00b7204b2431d54bf57ce2d799e05c34caf1e5ec34af8af79a9cc9f116d0d8"
+      },
+      {
+        "name": "ownership-iphonesimulator",
+        "id": 16845891173,
+        "digest": "sha256:1385c3965001fdc84e34191c391d1dd3e65020f6c1699d730740dac39df8162a"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49468845822"
+  },
+  {
+    "id": 49469044416,
+    "revision": "3ca993fe003469b6175e7b07e3912200bf2d2373",
+    "result": "success",
+    "name": "Pinned upstream Node framework audit",
+    "artifacts": [
+      {
+        "name": "node-provider-audit",
+        "id": 16846241872,
+        "digest": "sha256:090d1daf19bd9596fcd58f819c1ee663b9393290f80675b6f469304be815c77d"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49469044416"
+  },
+  {
+    "id": 49469239853,
+    "revision": "c0771814a8f4cce0b447aa74df3b518df5089176",
+    "result": "failure",
+    "name": "Node 26.12.1 standalone simulator",
+    "artifacts": [
+      {
+        "name": "node-session-simulator",
+        "id": 16846831975,
+        "digest": "sha256:87e371444e8f7fa672063712f7f232fac60b4117801816313b0f2a979c3e3cbc"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49469239853"
+  },
+  {
+    "id": 49469355499,
+    "revision": "5d92835310e78a855a0e0fb2ea97cb13d3bc2d32",
+    "result": "success",
+    "name": "Public PyArrow source gate",
+    "artifacts": [
+      {
+        "name": "pyarrow-source-gate",
+        "id": 16846082597,
+        "digest": "sha256:206d722a34149689d2a60071288182a12bd6e7e91ac471a70610bc6c6c9055f2"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49469355499"
+  },
+  {
+    "id": 49469819369,
+    "revision": "ecbab86bcd8ecf650b56926e200546f119fca755",
+    "result": "success",
+    "name": "Public runtime acceptance fixture validation",
+    "artifacts": [
+      {
+        "name": "target-runtime-acceptance-fixtures",
+        "id": 16846441485,
+        "digest": "sha256:0899f2a1352a45d7434dee987182ca7fc3821a023535188c8498577d6a85d7e5"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49469819369"
+  },
+  {
+    "id": 49469824099,
+    "revision": "ecbab86bcd8ecf650b56926e200546f119fca755",
+    "result": "failure",
+    "name": "Standalone scientific simulator acceptance",
+    "artifacts": [
+      {
+        "name": "science-simulator-evidence",
+        "id": 16847131328,
+        "digest": "sha256:fb31067d4618dd71ccd77e22672ae76b799fc409ee1fe8209055ad47151b8f21"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49469824099"
+  },
+  {
+    "id": 49469923024,
+    "revision": "0908bf3196dd85eae44d6bc2e646649282e5a86b",
+    "result": "failure",
+    "name": "Node 26.12.1 standalone simulator",
+    "artifacts": [
+      {
+        "name": "node-session-simulator",
+        "id": 16847600425,
+        "digest": "sha256:324416939d453909f82aa73eb2b788dd4b590b26d457231ef3a4bc56f02cbc87"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49469923024"
+  },
+  {
+    "id": 49470062528,
+    "revision": "5d26c76e3dbe3c25eaec7ccd65c14847158779a0",
+    "result": "success",
+    "name": "Scientific wheelhouse replacement candidate",
+    "artifacts": [
+      {
+        "name": "replacement-inventory",
+        "id": 16847106737,
+        "digest": "sha256:e8a9c9bce375f7bcaac1141f03b2ddfca4921ab68972a890d5333e9eafab7215"
+      },
+      {
+        "name": "scientific-wheelhouse-candidate",
+        "id": 16845948636,
+        "digest": "sha256:0ccce2d8c6dc49ee3c9dfe2c918a8a05365bd4a2ffd16fca37a9c12d71d395a6"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49470062528"
+  },
+  {
+    "id": 49470178978,
+    "revision": "5da43fbdead93bbf5332965239fe940a67839583",
+    "result": "success",
+    "name": "Public provider interchange contract",
+    "artifacts": [],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49470178978"
+  },
+  {
+    "id": 49470179043,
+    "revision": "5da43fbdead93bbf5332965239fe940a67839583",
+    "result": "success",
+    "name": "Native Mach-O inventory self-tests (Linux)",
+    "artifacts": [],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49470179043"
+  },
+  {
+    "id": 49470357843,
+    "revision": "44b824e3d734251ee7ba302ff94a57a80191d4fa",
+    "result": "success",
+    "name": "Pinned PyArrow ordinal and export closure",
+    "artifacts": [
+      {
+        "name": "arrow-symbol-closure",
+        "id": 16846513273,
+        "digest": "sha256:1e0abf8d0df139547eb58c530f0c5b2d7b8cc84ace3ff0a177552ceddef6b2e5"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49470357843"
+  },
+  {
+    "id": 49470432165,
+    "revision": "6dd686da19d2dc8bc5c5950ab75a1d0355671a97",
+    "result": "success",
+    "name": "Node 26.12.1 standalone simulator",
+    "artifacts": [
+      {
+        "name": "node-session-simulator",
+        "id": 16847037008,
+        "digest": "sha256:09cbb99714a45d63620dba9e05e5db3d263fc7ab6a88f32d9b17cc0d23d11ee1"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49470432165"
+  },
+  {
+    "id": 49470600466,
+    "revision": "aa2479553a941422abacc7a5e10fe5fadc4d2895",
+    "result": "success",
+    "name": "Public runtime acceptance fixture validation",
+    "artifacts": [
+      {
+        "name": "target-runtime-acceptance-fixtures",
+        "id": 16846823009,
+        "digest": "sha256:9bd8dae984ccb79a9129fea3632c4e6d40816bb9a552bafad0c0ff469a512387"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49470600466"
+  },
+  {
+    "id": 49470605526,
+    "revision": "aa2479553a941422abacc7a5e10fe5fadc4d2895",
+    "result": "failure",
+    "name": "Standalone scientific simulator acceptance",
+    "artifacts": [
+      {
+        "name": "science-simulator-evidence",
+        "id": 16846929175,
+        "digest": "sha256:a0aa20d88f24e7616693406bf7277e7cb918dd4fca8ee3808b9db73f6fd2e4d9"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49470605526"
+  },
+  {
+    "id": 49470724335,
+    "revision": "4d305b84ba3f71501a07b827a3511bd55649fdc0",
+    "result": "success",
+    "name": "Public parallel verification kickoff (no IPA)",
+    "artifacts": [],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49470724335"
+  },
+  {
+    "id": 49471293879,
+    "revision": "b96d527f8d7fbd6b9cd62f8d6e31373812565132",
+    "result": "failure",
+    "name": "Spatial only",
+    "artifacts": [
+      {
+        "name": "science-simulator-evidence",
+        "id": 16848020355,
+        "digest": "sha256:1315acc8303412dccfc1d99d35e232bb8aa8971376c1cc04784908a6770e0df4"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49471293879"
+  },
+  {
+    "id": 49471295211,
+    "revision": "b96d527f8d7fbd6b9cd62f8d6e31373812565132",
+    "result": "success",
+    "name": "Public runtime acceptance fixture validation",
+    "artifacts": [
+      {
+        "name": "target-runtime-acceptance-fixtures",
+        "id": 16847591418,
+        "digest": "sha256:74f2208f7665ba566afae96a7c75170397a21a13f17be9f010ac35fd22b72e1f"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49471295211"
+  }
+]

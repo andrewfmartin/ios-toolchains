@@ -1,4 +1,134 @@
 # Native integration engineering ledger
+
+## Current decision, 2026-12-15
+
+**Hold application build and release.** No physical-device acceptance, signed
+framework-closure result or trusted runtime promotion is recorded. Earlier
+entries below are historical. The [run register](docs/native-run-register.json)
+records exact public source commits, conclusions, artifact IDs and SHA-256
+digests as returned by Actions. A successful dispatch or inventory proves
+only that step. Temporary Actions outputs may expire.
+
+| Gate | Evidence | Scope and remaining work |
+|---|---|---|
+| Arrow 26 | Preserved runs 49371537551 and 49384589171, IDs 16800202714 and 16809450484 | Permanent release pins and original commits in scripts/stage-arrow26-repairs.py. Both reused. |
+| PyArrow 26.0.1 | [Generated commands](https://github.com/andrewfmartin/ios-toolchains/actions/runs/49467338948), [strict wheels](https://github.com/andrewfmartin/ios-toolchains/actions/runs/49467624991), [ordinal audit](https://github.com/andrewfmartin/ios-toolchains/actions/runs/49468369844) | Two ARM64 slices at iOS 16.0, 11 modules and one runtime per slice. Replacement artifact 16846120412. The old wheelhouse still contains superseded binaries. |
+| DuckDB v2.0.0 | [Normal and force load](https://github.com/andrewfmartin/ios-toolchains/actions/runs/49464395047) failed. [Adapter](https://github.com/andrewfmartin/ios-toolchains/actions/runs/49466773809) passed | Register core_functions by descriptor before open. Device, simulator and macOS strict links. macOS and simulator ran the 5050 aggregate of absolute values, repeat opens, error paths and recovery. External access, autoload and autoinstall off. |
+| CPython 3.15.3 | [Simulator](https://github.com/andrewfmartin/ios-toolchains/actions/runs/49467811699) | Six calls in one interpreter, native math and zlib imports, stream capture, exceptions, exit code, trace interruption and recovery. Tests a standalone binary. Embedded application session lifecycle remains separate. |
+| System provider verification | [Historical report](https://github.com/andrewfmartin/ios-toolchains/actions/runs/49468184625) | 209 findings per slice in nine PyArrow modules. Every one now binds to @rpath/libarrow_python.dylib and appears in its 11,084 exports per slice. Complete Apple stub/reexport and final bundle path validation still required. |
+| Scientific ownership | [Both slices](https://github.com/andrewfmartin/ios-toolchains/actions/runs/49468845822) failed | 263 images per target reference Python. Duplicate sampled static definitions include dgemm_ in 11, H5open in 10, GDALOpen in 8, proj_create in 16 and GEOS_init_r in 10. OpenMP ownership unproven. Avoid concurrent HDF5/NetCDF access until shared ownership and serialization are verified. |
+| Provider interchange | [Linux tests](https://github.com/andrewfmartin/ios-toolchains/actions/runs/49468168172) | Require exact dependency version/ABI/digest and interruption/recovery coverage. Reject authorization fields. Runtime trust must be supplied separately. |
+| Orchestration | [Linux kickoff](https://github.com/andrewfmartin/ios-toolchains/actions/runs/49468166687) | Skipped two active and four unchanged lanes. Dispatched changed historical reconciliation. New failure suppression leaves unchanged failures blocked. |
+
+### Root causes and reproducibility
+
+The PyArrow sdist uses scikit-build-core. Its macOS fallback replaced the
+deployment value with 12.0. Python3::NumPy propagated Python3::Module's
+Darwin dynamic lookup option. Use NumPy's include directories and the exact
+target framework binary. Reject conflicting flags in the generated commands.
+The first gate rejected the correct absolute framework path. Its successor
+checks the selected binary path. The initial Python simulator job lacked the
+common encodings package. Merging the common and simulator stdlib resolved it.
+
+Use the [single kickoff](https://github.com/andrewfmartin/ios-toolchains/actions/workflows/public-verification-kickoff.yml)
+for changed inputs. These prefilled invocations are for future changes only.
+The [advanced workflow](https://github.com/andrewfmartin/ios-toolchains/actions/workflows/scientific-python-advanced.yml)
+defaults to configuration only. Never promote its configuration outputs.
+
+```sh
+gh workflow run public-verification-kickoff.yml -R andrewfmartin/ios-toolchains --ref main -f apple_probes=false
+gh workflow run scientific-python-advanced.yml -R andrewfmartin/ios-toolchains --ref main -f package=pyarrow -f configure_only=true
+```
+
+### Wheelhouse candidate and dependencies
+
+[Linux assembly 49470062528](https://github.com/andrewfmartin/ios-toolchains/actions/runs/49470062528)
+verified a digest-pinned base and exact replacement. Only PyArrow changed.
+There were 35 packages on each target, zero inventory errors. Retain the
+original releases. Candidate [16845948636](https://github.com/andrewfmartin/ios-toolchains/actions/runs/49470062528/artifacts/16845948636)
+expires 2027-03-15. The wheel build artifact expires 2027-01-14. Neither
+is a permanent release. The UIs and consumers must enforce the actual Mach-O
+minimum of iOS 16, including when the wheel filename reports iOS 13.
+
+| Candidate file | SHA-256 |
+|---|---|
+| closure.json | 994b9d508c9abc5cba139e89076f7f6093e720314cbcebd98f5791e8e37eeefa |
+| scientific-python-iphoneos.zip | 8a2182aa504d37f062178ccf6dfe471b8fb28e2031b8a9130c495306d47f8fa8 |
+| scientific-python-iphonesimulator.zip | 0e8cc368a6b53ce83ef3d1c94b0d5055c93704ba3a35d24ded43f24926e18434 |
+| PyArrow device wheel | 2d5d8270d1b2e696d900a9cb89db08e545d7ef29e387769c304466710043494e |
+| PyArrow simulator wheel | 8ecf2e7f8bd8b9be39ca248f164463a3c6fa27ced1b1922446c979ac4531727d |
+
+### Interchange and operational limits
+
+The version-one metadata validator can additionally verify an externally
+trusted envelope digest, repository, revision, target and artifact root.
+All trust inputs must be provided together. It checks dependency order,
+exact ABI pins and descriptor-based streaming SHA-256 with an explicit
+per-artifact cap. Even a successful check returns authorization=false.
+Handlers must remain owned through native return. Task cancellation alone
+cannot certify a safe recovery. No trusted runtime or release authorization
+has been issued.
+
+The simulator import probe mapped 159 legacy Darwin suffixes in temporary
+storage after checking Mach-O metadata and initializers. The actual
+CPython 3.15.3 simulator suffix is .cpython-315-iphonesimulator.so. Signed
+extension framework conversion and device suffix resolution still need tests.
+
+### Runtime receipts
+
+[Science simulator run 49469824099](https://github.com/andrewfmartin/ios-toolchains/actions/runs/49469824099)
+failed overall. Two iterations each passed on the ARM64 iOS 26.4.1 simulator
+for Parquet write/read and compute sum, NumPy and SciPy linear solve,
+LP64 LAPACK pivots, FFT, sparse and numerical integration, compressed NetCDF4
+creation, gzip HDF5 independent readback and repeated NetCDF4 reopen.
+Each group ran in a separate process. No simultaneous execution or static
+runtime uniqueness is inferred. The first harness lacked UIKit. The
+successful group results use UIKit and the actual executable path.
+
+[Spatial run 49470605526](https://github.com/andrewfmartin/ios-toolchains/actions/runs/49470605526)
+used the bundled proj.db and disabled networking. GDAL 3.11.4 returned
+(1113194.9079, 2273030.9270) for longitude 10, latitude 20. The PROJ 9.6.2
+pipeline exposed by pyproj retained an axis swap despite always_xy=True
+and returned (2226389.8159, 1118889.9749). Do not accept that contract.
+
+[Final Linux kickoff](https://github.com/andrewfmartin/ios-toolchains/actions/runs/49470724335)
+skipped ten unchanged successes and recorded the unchanged scientific
+ownership failure without re-running it. The earlier SDK rebuild kickoff
+was retired. The [stricter binary check](https://github.com/andrewfmartin/ios-toolchains/actions/runs/49470357843)
+rechecked the two retained wheels and all 418 symbols on Linux after the
+verifier was changed to reject runtime aliases.
+
+### Node provider
+
+[Linux framework audit](https://github.com/andrewfmartin/ios-toolchains/actions/runs/49469044416)
+verified native-node artifact 15162493605 from demrom/a-shell run 45903338008,
+revision 2959536a14f3701782673ca8cfba42592bec8b43, SHA-256
+2767ae6daa8e78e71b07258e3603574bbcb277fef622b9b78d43f02b091dc350.
+Both ARM64 slices identify 26.12.1, link ios_system and export Node, npm
+and npx entry points. The simulator uses pinned ios_system 2c560334eccad52b557e61977f6457fa886eb8e5,
+archive SHA-256 bac0689c792901cbf410899162c06ab22a950b032adfb5f94b5c3ab6a661e883.
+
+[Node simulator 49470432165](https://github.com/andrewfmartin/ios-toolchains/actions/runs/49470432165)
+passed version and JS identity checks, asynchronous output, concurrent
+environment isolation, pipe readiness before return, interruption status
+130 and the following command returning 42. Two earlier runs had readiness
+and stream binding failures. The successful harness binds thread-local
+streams on each invocation and restores them before closing files.
+The pinned ios_kill returned ESRCH after dispatching the custom handler.
+Use actual native return as the completion signal. Repeat cancellation races,
+worker replacement, revocation and device tests remain open.
+
+[Explicit axis fixture 49471293879](https://github.com/andrewfmartin/ios-toolchains/actions/runs/49471293879)
+confirmed offline OGC:CRS84 longitude/latitude, EPSG:4326 native latitude/longitude
+and GDAL traditional GIS order agreed for (10,20), (-73,41), (115,-33).
+Inverse transforms recovered each pair. GEOS containment, GDAL MEM raster
+creation and OGR geometry checks ran successfully. The final independent
+always_xy assertion failed. The helper project_lon_lat uses explicit CRS84
+for this specific WGS84 to Web Mercator conversion. General axis normalization
+remains a release blocker.
+
+## Earlier checkpoints
+
 Updated 2026-12-14 20:49 UTC. Evidence is scoped; a link pass is not runtime acceptance. Do not rebuild preserved SDKs without a demonstrated defect. Release tags target main; source SHAs belong in provenance.
 
 | Priority | Work item | State / evidence | Next gate |

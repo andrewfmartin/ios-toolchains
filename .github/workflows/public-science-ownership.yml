@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
       - env:
@@ -32,10 +32,11 @@ jobs:
           echo 'ba785f95513286f09657d05dc6a861ad8b824d033c62a2b24fd008ae7f7bc87c  wheels.zip' | sha256sum -c -
           if ! command -v llvm-nm; then sudo apt-get update && sudo apt-get install -y llvm; fi
           python3 scripts/native-audit/science_ownership.py "$SDK" 2>&1 | tee ownership.log
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: ownership-${{ matrix.sdk }}
           path: |
+            state.json
             ownership.json
             ownership.log

@@ -8,6 +8,7 @@ import sys
 import tempfile
 import zipfile
 from macho_inventory import inspect
+from state_ownership import Ownership
 from arrow_closure import imports, PYTHON, ARROW
 
 # Separate entry points allow a partial archive extraction to be visible.
@@ -35,6 +36,7 @@ def images(outer, replacement, sdk):
 
 
 def audit(sdk):
+    sections = Ownership()
     owners = defaultdict(list)
     providers = {}
     issues = []
@@ -55,16 +57,23 @@ def audit(sdk):
                 edges[ref].add(path)
                 if ref not in (ARROW,PYTHON) and not ref.startswith(("/usr/lib/","/System/Library/Frameworks/")):
                     issues.append(path+" unexpected "+ref)
+            bindings = {}
             try:
-                imports(blob, deps)
+                bindings = imports(blob, deps)
             except ValueError as error:
                 issues.append(path+" "+str(error))
+            sections.add(path, blob, bindings)
             f.write_bytes(blob)
             defined = set(subprocess.check_output(["llvm-nm","--defined-only","--just-symbol-name",str(f)],text=True).splitlines())
             for family, symbols in PROBES.items():
                 for symbol in symbols:
                     if "_"+symbol in defined:
                         owners[symbol].append(path)
+    report = sections.report()
+    Path("state.json").write_text(json.dumps(report, sort_keys=True, indent=2))
+    for family, entry in report["families"].items():
+        if entry["repeatedStateNames"]:
+            issues.append(f"{family} repeated writable/TLS names require review")
     if len(providers)!=263 or ARROW not in providers:
         issues.append("incomplete image inventory")
     for family, symbols in PROBES.items():

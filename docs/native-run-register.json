@@ -1060,5 +1060,47 @@
     "artifacts": [],
     "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49584102622",
     "workflowID": 454214793
+  },
+  {
+    "id": 49673503459,
+    "revision": "58db4dbb045884a95ab72cf9b121415c60256878",
+    "result": "success",
+    "name": "PROJ preserved archive ABI preflight",
+    "artifacts": [
+      {
+        "name": "shared-projection-provider",
+        "id": 16942863633,
+        "digest": "sha256:0913627121d3c31d9c77f9dc1f855b195ea5291d72ba936108bbcc38897f618a"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49673503459"
+  },
+  {
+    "id": 49674140757,
+    "revision": "b1712d09f1cf59aae6fa134cd748f95382a79eb6",
+    "result": "success",
+    "name": "HDF5 and NetCDF archive ownership and serialized Linux control",
+    "artifacts": [
+      {
+        "name": "shared-storage-evidence",
+        "id": 16941779475,
+        "digest": "sha256:34f911ebcf9768811ed7f537ab81fea3ad21d33b09ee3860c5c9bc6eafdd6952"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49674140757"
+  },
+  {
+    "id": 49675709100,
+    "revision": "ec45b50e22015712cb90b381bb4c4593605ff73c",
+    "result": "success",
+    "name": "Verify preserved DuckDB adapter links (no IPA)",
+    "artifacts": [
+      {
+        "name": "duckdb-strict-link-report",
+        "id": 16944510415,
+        "digest": "sha256:786b6906b31fde3791346d12c19b9ee115ec0ea46d73267979d69e4ec31712a1"
+      }
+    ],
+    "url": "https://github.com/andrewfmartin/ios-toolchains/actions/runs/49675709100"
   }
 ]

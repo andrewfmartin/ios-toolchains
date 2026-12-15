@@ -4,53 +4,7 @@ on:
 permissions:
   contents: read
 jobs:
-  apple-owner:
-    runs-on: getmac-tahoe-rc
-    timeout-minutes: 15
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
-      - name: Strict shared provider and offline axis check
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          sw_vers
-          test "$(uname -m)" = arm64
-          xcodebuild -version | tee toolchain
-          grep -Fx 'Xcode 26.4.1' toolchain
-          grep -Fx 'Build version 17E202' toolchain
-          for sdk in iphoneos iphonesimulator; do
-            test "$(xcrun --sdk "$sdk" --show-sdk-version)" = 26.4
-            xcrun --sdk "$sdk" --show-sdk-build-version
-          done
-          xcrun simctl list runtimes
-          gh release download science-proj-49161169659-1 --pattern proj-ios-arm64.zip --output proj.zip
-          echo '0e733e540fd392a93cf8c3e97008a9d618cd059d4b3e1f94a79f5a17e817b0ed  proj.zip' | shasum -a 256 -c -
-          unzip -q proj.zip
-          (cd proj && shasum -a 256 -c SHA256SUMS)
-          export PYTHONPATH=scripts/native-audit
-          for sdk in iphoneos iphonesimulator; do
-            python3 -c 'from pyproj_consumer import link_provider,Path; import sys; s=sys.argv[1]; link_provider(s,Path("proj")/s,Path("out")/s)' "$sdk"
-            xcrun otool -L "out/$sdk/libproj_shared.dylib"
-          done
-          d=out/iphonesimulator
-          xcrun --sdk iphonesimulator clang -target arm64-apple-ios16.0-simulator -isysroot "$(xcrun --sdk iphonesimulator --show-sdk-path)" -I"$d" scripts/native-audit/axis.c -L"$d" -lproj_shared -Wl,-rpath,@executable_path -o "$d/axis"
-          id=$(xcrun simctl create AxisCheck com.apple.CoreSimulator.SimDeviceType.iPhone-16 com.apple.CoreSimulator.SimRuntime.iOS-26-4)
-          trap 'xcrun simctl delete "$id"' EXIT
-          xcrun simctl bootstatus "$id" -b
-          xcrun simctl spawn "$id" "$PWD/$d/axis" "$PWD/proj/iphonesimulator/share/proj/proj.db"
-          shasum -a 256 out/*/*.dylib
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: shared-projection-provider
-          path: out
   inspect:
-    if: github.ref != 'refs/heads/engineering/astra-providers'
     strategy:
       fail-fast: false
       matrix:

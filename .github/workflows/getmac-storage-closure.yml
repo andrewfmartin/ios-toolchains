@@ -1,0 +1,27 @@
+name: Manual GetMac storage-closure verification
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apple-storage:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: getmac-tahoe-rc
+    timeout-minutes: 12
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Link one storage owner per platform and run serialized readback
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/native-audit/apple_storage.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: shared-storage-evidence
+          path: |
+            out
+            storage-closure.json

@@ -1,0 +1,65 @@
+"""Dispatch only public, read-only verification jobs with known inputs."""
+import concurrent.futures
+import json
+import os
+import subprocess
+from pathlib import Path
+
+LANES = {
+    "public-interchange-contract": ["scripts/native-audit/*interchange*.py", "scripts/native-audit/reconcile_sdk.py"],
+    "public-sdk-reconciliation": ["scripts/native-audit/reconcile_sdk.py"],
+    "public-runtime-fixtures": ["scripts/runtime-acceptance"],
+    "public-provider-contracts": ["scripts/native-audit/provider_contracts.py"],
+    "public-duckdb-extension-evidence": ["scripts/native-audit/duckdb_extension_evidence.py"],
+    "public-pyarrow-source-gate": ["scripts/patch_pyarrow_ios.py", "scripts/verify-pyarrow-source.py", "scripts/prepare-pyarrow-ios.py"],
+    "public-offline-resources": ["scripts/native-audit/offline_resources.py"],
+}
+APPLE = {
+    "duckdb-strict-link": ["scripts/duckdb-link"],
+    "python-session-simulator": ["scripts/python-session", "scripts/stage-python-sdk.py"],
+}
+
+
+def run(*args):
+    return subprocess.check_output(args, text=True).strip()
+
+
+def launch(item):
+    lane, paths = item
+    workflow = lane + ".yml"
+    repo = os.environ["GITHUB_REPOSITORY"]
+    runs = json.loads(run("gh", "run", "list", "--workflow", workflow, "--repo", repo,
+                          "--branch", "main", "--limit", "100",
+                          "--json", "status,headSha,conclusion,url,databaseId"))
+    for r in runs:
+        if r["status"] != "completed":
+            return f"Active [{lane}]({r['url']})"
+    if runs and runs[0]["conclusion"] == "success":
+        r = runs[0]
+        changed = run("git", "diff", "--name-only", r["headSha"], "HEAD", "--",
+                      ".github/workflows/" + workflow, *paths)
+        if not changed:
+            return f"Unchanged verified inputs [{lane}]({r['url']})"
+    if run("gh", "api", f"repos/{repo}/commits/main", "--jq", ".sha") != os.environ["GITHUB_SHA"]:
+        raise RuntimeError("main advanced during dispatch")
+    run("gh", "workflow", "run", workflow, "--repo", repo, "--ref", "main")
+    return f"Dispatched [{lane}](https://github.com/{repo}/actions/workflows/{workflow})"
+
+
+if __name__ == "__main__":
+    if os.environ["GITHUB_REPOSITORY"] != "andrewfmartin/ios-toolchains" or os.environ["GITHUB_REF"] != "refs/heads/main":
+        raise SystemExit("Only public main is supported")
+    if os.environ["APPLE_PROBES"] == "true":
+        LANES.update(APPLE)
+    failed = False
+    with concurrent.futures.ThreadPoolExecutor(5) as pool, Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as summary:
+        pending = {pool.submit(launch, item): item[0] for item in LANES.items()}
+        for future in concurrent.futures.as_completed(pending):
+            try:
+                message = future.result()
+            except Exception as error:
+                message = f"{pending[future]} failed: {error}"
+                failed = True
+            print(message)
+            print("- " + message, file=summary)
+    raise SystemExit(int(failed))

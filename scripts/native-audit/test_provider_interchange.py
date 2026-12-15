@@ -11,6 +11,16 @@ class Tests(unittest.TestCase):
         for key,value in [("target","other"),("artifactSHA256","bad"),("commands",["fixture"]),("dependencyRequirements",{})]:
             d=fixture();d["providers"][0][key]=value
             with self.assertRaises(ValueError):validate(d)
+    def test_authority_and_types(self):
+        for key, value in [("runtimeAccepted",True),("authorization",{}),("interruption",[]),
+                           ("abi",1),("operations",["run"]),("dependencies",["fixture","fixture"])]:
+            d=fixture()
+            d["providers"][0][key]=value
+            with self.assertRaises(ValueError): validate(d)
+        d=fixture()
+        d["schemaVersion"]=True
+        with self.assertRaises(ValueError): validate(d)
+
     def test_reconcile(self):
         r=reconcile({"errors":["iphoneos:x: dynamically looked up","iphoneos:x: SDK provider absent y","other"]})
         self.assertEqual(r["count"],3);self.assertEqual(r["categories"]["unclassified"],1)

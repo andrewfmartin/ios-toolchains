@@ -27,11 +27,13 @@ if not (stdlib/"encodings/__init__.py").is_file() or not (stdlib/"lib-dynload/ma
     raise SystemExit("Incomplete simulator stdlib")
 END
 source=probe
+frameworks=()
 if [[ ${1:-} == science ]]; then
   source=science
+  frameworks=(-Wl,-needed_framework,UIKit)
   unzip -q site.zip -d home/lib/python3.15/site-packages
 fi
-xcrun --sdk iphonesimulator clang -target arm64-apple-ios16.0-simulator -isysroot "$(xcrun --sdk iphonesimulator --show-sdk-path)" -F"$sdk" -framework Python -Wl,-fatal_warnings,-rpath,"$sdk" "scripts/python-session/$source.c" -o probe
+xcrun --sdk iphonesimulator clang -target arm64-apple-ios16.0-simulator -isysroot "$(xcrun --sdk iphonesimulator --show-sdk-path)" -F"$sdk" -framework Python ${frameworks[@]+"${frameworks[@]}"} -Wl,-fatal_warnings,-rpath,"$sdk" "scripts/python-session/$source.c" -o probe
 xcrun otool -L probe
 xcrun vtool -show-build probe
 sim=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; print(next(d["udid"] for r,ds in json.load(sys.stdin)["devices"].items() if ".iOS-26-" in r for d in ds if d["name"].startswith("iPhone")))')

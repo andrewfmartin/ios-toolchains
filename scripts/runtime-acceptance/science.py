@@ -37,6 +37,7 @@ def geo():
     network.set_network_enabled(False)
     assert not network.is_network_enabled()
     db = (pathlib.Path(datadir.get_data_dir())/"proj.db").resolve(strict=True)
+    print("Local PROJ database", db, "executable", sys.executable, flush=True)
     assert db.is_file() and db.is_relative_to(pathlib.Path(sys.executable).resolve().parent)
     from shapely.geometry import Point
     from osgeo import ogr,osr,gdal

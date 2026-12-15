@@ -1,0 +1,26 @@
+name: Pinned upstream Node framework audit
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          curl -fsSL --retry 2 "https://nightly.link/demrom/a-shell/actions/artifacts/15162493605.zip" -o provider.zip
+          echo '2767ae6daa8e78e71b07258e3603574bbcb277fef622b9b78d43f02b091dc350  provider.zip' | sha256sum -c -
+          if ! command -v llvm-nm; then sudo apt-get update && sudo apt-get install -y llvm; fi
+          python3 scripts/node-probe/inspect_sdk.py 2>&1 | tee provider.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: node-provider-audit
+          path: |
+            provider.log
+            provider.json

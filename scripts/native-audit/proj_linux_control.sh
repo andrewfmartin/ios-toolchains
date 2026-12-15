@@ -8,14 +8,16 @@ echo '382b56c78dc97ba824f3d6766cf71939817135b90a9031418f9a8acd96ba7a8d  proj.tar
 tar xf proj.tar.gz
 cmake -S "PROJ-$sha" -B host-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
     '-DCMAKE_CXX_FLAGS_RELEASE=-O1 -DNDEBUG' -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
-    -DCMAKE_INSTALL_PREFIX="$root/static" -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_SHARED_LIBS=OFF \
+    -DCMAKE_INSTALL_PREFIX="$root/shared" -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_SHARED_LIBS=ON \
     -DBUILD_APPS=OFF -DBUILD_TESTING=OFF -DENABLE_CURL=OFF -DENABLE_TIFF=OFF
 cmake --build host-build --target install --parallel 4
-test -s static/lib/libproj.a
-mkdir -p shared/lib
-ln -s "$root/static/include" shared/include
-g++ -shared -Wl,-z,defs,-soname,libproj.so -o shared/lib/libproj.so \
-    -Wl,--whole-archive static/lib/libproj.a -Wl,--no-whole-archive -lsqlite3 -lm -lpthread -ldl
+# The upstream static configuration defines PROJ_DLL empty and uses hidden
+# visibility. Relinking those objects cannot create a shared C API provider.
+test -s shared/lib/libproj.so
+nm -D --defined-only shared/lib/libproj.so > exports
+for symbol in proj_context_create proj_create_crs_to_crs proj_normalize_for_visualization proj_trans; do
+    grep -E " T $symbol$" exports
+done
 python3.12 -m venv env
 cat > requirements.txt <<'PINS'
 cython==3.2.4 --hash=sha256:55b6c44cd30821f0b25220ceba6fe636ede48981d2a41b9bbfe3c7902ce44ea7
@@ -28,32 +30,19 @@ curl -fsSL --proto '=https' https://files.pythonhosted.org/packages/source/p/pyp
 echo 'efa59725bba68bf97fa808b61302df32934acdceb6a5c92a8dd0e71dc266a876  pyproj-3.8.0.tar.gz' | sha256sum -c -
 export PROJ_VERSION=9.6.2 PROJ_NETWORK=OFF CFLAGS="-O0 -g0"
 export LDFLAGS="-Wl,--no-as-needed -lsqlite3 -lstdc++ -lm -ldl -lpthread -Wl,--as-needed -Wl,-z,now"
-control() (
-    mode=$1
-    export PROJ_DIR="$root/$mode" PROJ_LIBDIR="$root/$mode/lib"
-    env/bin/python -m pip install --no-build-isolation --no-cache-dir --no-deps --no-index \
-        --target "$root/$mode/packages" ./pyproj-3.8.0.tar.gz
-    export PYTHONPATH="$root/$mode/packages"
-    for image in "$PROJ_DIR"/packages/pyproj/{_transformer,_context,_crs}*.so; do
-        test -f "$image"
-        ldd "$image" > "$mode.linkage"
-        cat "$mode.linkage"
-        if grep -q 'not found' "$mode.linkage"; then exit 1; fi
-        if [[ "$mode" = shared ]]; then
-            grep -F "libproj.so => $root/shared/lib/libproj.so " "$mode.linkage"
-        elif grep -Fq libproj "$mode.linkage"; then exit 1
-        else
-            nm --defined-only "$image" > "$mode.symbols"
-            grep -E ' [tT] proj_context_create$' "$mode.symbols"
-        fi
-    done
-    echo "Host linkage $mode"
-    EXPECT_PROJ=9.6.2 env/bin/python -u scripts/native-audit/projection_reference.py
-)
-control static > static.log 2>&1 & one=$!
-control shared > shared.log 2>&1 & two=$!
-status=0
-wait "$one" || status=1
-wait "$two" || status=1
-tail -n 32 static.log shared.log
-exit "$status"
+export PROJ_DIR="$root/shared" PROJ_LIBDIR="$root/shared/lib"
+env/bin/python -m pip install --no-build-isolation --no-cache-dir --no-deps --no-index \
+    --target "$PROJ_DIR/packages" ./pyproj-3.8.0.tar.gz
+export PYTHONPATH="$PROJ_DIR/packages"
+for image in "$PROJ_DIR"/packages/pyproj/{_transformer,_context,_crs}*.so; do
+    test -f "$image"
+    echo "$image"
+    ldd "$image" > linkage
+    cat linkage
+    if grep -q 'not found' linkage; then exit 1; fi
+    grep -F "libproj.so." linkage | grep -F "=> $PROJ_DIR/lib/"
+    nm --defined-only "$image" > symbols
+    if grep -E ' [tT] proj_(context_create|trans|normalize_for_visualization)$' symbols; then exit 1; fi
+done
+EXPECTED_PROVIDER="$(realpath shared/lib/libproj.so)" EXPECT_PROJ=9.6.2 \
+    env/bin/python -u scripts/native-audit/projection_reference.py

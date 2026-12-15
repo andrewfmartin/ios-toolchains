@@ -59,4 +59,10 @@ if __name__ == "__main__":
         if os.getenv("EXPECT_PROJ") and pyproj.proj_version_str != os.environ["EXPECT_PROJ"]:
             raise ValueError("Unexpected linked PROJ version")
         verify(pyproj.Transformer)
+        if expected := os.getenv("EXPECTED_PROVIDER"):
+            with open("/proc/self/maps", encoding="utf-8") as mappings:
+                providers = {Path(line.split()[-1]).resolve() for line in mappings if "/libproj.so." in line}
+            print("loaded PROJ providers", sorted(map(str, providers)))
+            if providers != {Path(expected).resolve()}:
+                raise ValueError("wrong or multiple PROJ providers")
         print("Offline reference passed on Linux only")

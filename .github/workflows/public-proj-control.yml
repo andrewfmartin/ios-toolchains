@@ -1,4 +1,4 @@
-name: PROJ matched Linux static and shared control
+name: PROJ version-matched Linux shared control
 on:
   workflow_dispatch:
 permissions:
@@ -17,7 +17,7 @@ jobs:
         run: |
           gh release download science-python-unified-49331186174-1 --pattern scientific-python-iphonesimulator.zip --output science.zip
           echo 'f50c941a3cafdf4a5f63aa7c50ae4a23ed80e02df066f7e1f62c5303834b9a58  science.zip' | sha256sum -c -
-      - name: Compare both Linux link modes from the same PIC objects
+      - name: Compare upstream shared exports against retained static result 49575944933
         run: |
           set -euo pipefail
           sudo apt-get update
@@ -29,5 +29,4 @@ jobs:
           name: proj-9.6.2-linux-host
           path: |
             control.log
-            static.log
-            shared.log
+            exports

@@ -15,4 +15,4 @@ See preservation-pins.json and native-run-register.json for exact evidence. Hist
 - CPython: native-evidence-49467811699-r1
 - Node: native-evidence-49470432165-r1
 - Arrow closure: native-evidence-49470357843-r1
-Historical failed diagnostics are separate, never acceptance evidence. Run preserve-native-diagnostics.yml before migrating historical consumers.
+Historical failed diagnostics are separate, never acceptance evidence. Diagnostic preservation verified in 49558303601. Historical SDK consumers migrated to native-diagnostic-49396240300-r1. Direct preserved wheelhouse verification workflow added; execution pending. Optional simulator staging cache remains temporary; default staging regenerates from pinned inputs.

@@ -17,7 +17,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16810827675/zip" > evidence.zip
+          gh release download native-diagnostic-49396240300-r1 --repo "$GITHUB_REPOSITORY" --pattern sdk-provider-audit-16810827675.zip --output evidence.zip
           echo '9d3e61195015f9ccc01e2c64bd04f2077837410cb4f19e8a2d4e790ba6eca4cf  evidence.zip' | sha256sum -c -
           unzip -q evidence.zip -d evidence
           python3 scripts/native-audit/reconcile_sdk.py evidence/sdk-provider-audit.json reconciliation.json

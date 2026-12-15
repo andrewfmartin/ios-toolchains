@@ -1,0 +1,34 @@
+name: Verify preserved scientific wheelhouse (Linux only)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download native-evidence-49470062528-r1 --repo "$GITHUB_REPOSITORY" --pattern scientific-wheelhouse-candidate-16845948636.zip --output candidate.zip
+          echo '0ccce2d8c6dc49ee3c9dfe2c918a8a05365bd4a2ffd16fca37a9c12d71d395a6  candidate.zip' | sha256sum -c -
+          unzip -q candidate.zip -d candidate
+          (cd candidate && sha256sum -c - <<'PINS'
+          994b9d508c9abc5cba139e89076f7f6093e720314cbcebd98f5791e8e37eeefa  closure.json
+          8a2182aa504d37f062178ccf6dfe471b8fb28e2031b8a9130c495306d47f8fa8  scientific-python-iphoneos.zip
+          0e8cc368a6b53ce83ef3d1c94b0d5055c93704ba3a35d24ded43f24926e18434  scientific-python-iphonesimulator.zip
+          PINS
+          sha256sum -c SHA256SUMS)
+          python3 -m venv venv
+          venv/bin/pip install packaging==25.0
+          venv/bin/python scripts/native-audit/wheelhouse_inventory.py candidate --output inventory.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preserved-wheelhouse-inventory
+          path: inventory.json

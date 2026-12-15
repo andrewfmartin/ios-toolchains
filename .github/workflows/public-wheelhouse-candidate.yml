@@ -1,0 +1,43 @@
+name: Scientific wheelhouse replacement candidate
+on:
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir inputs
+          gh release download science-python-unified-49331186174-1 --repo "$GITHUB_REPOSITORY" --pattern "scientific-python-*.zip" --pattern closure.json --dir inputs
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16846120412/zip" > inputs/wheels.zip
+          (cd inputs && sha256sum -c - <<'PINS'
+          3d5636bca8be219d1cafe2102534c7893da0c04dd706ee5dfbea543985670d2f  closure.json
+          e07f91f19a42f30caa234ff1a519f5d6e9ad4717f217b3db01561c6691aa7be6  scientific-python-iphoneos.zip
+          f50c941a3cafdf4a5f63aa7c50ae4a23ed80e02df066f7e1f62c5303834b9a58  scientific-python-iphonesimulator.zip
+          ba785f95513286f09657d05dc6a861ad8b824d033c62a2b24fd008ae7f7bc87c  wheels.zip
+          PINS
+          )
+          python3 -m venv venv
+          venv/bin/pip install packaging==25.0
+          venv/bin/python scripts/replace-pyarrow-wheel.py
+          (cd candidate && sha256sum -c SHA256SUMS && cat SHA256SUMS)
+          venv/bin/python scripts/native-audit/wheelhouse_inventory.py candidate --output inventory.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: replacement-inventory
+          path: inventory.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scientific-wheelhouse-candidate
+          compression-level: 0
+          path: candidate/

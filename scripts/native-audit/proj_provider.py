@@ -16,10 +16,10 @@ def declarations(header, compiler):
                                    "-Xclang", "-ast-dump=json", "-fsyntax-only", str(header)])
     functions = {}
     for node in json.loads(ast)["inner"]:
-        if node["kind"] != "FunctionDecl" or not node["name"].startswith("proj_"):
+        if node["kind"] != "FunctionDecl" or not node["name"].startswith(("proj_", "geod_")):
             continue
         name = node["name"]
-        if node.get("variadic") or name in functions or not re.fullmatch("proj_[a-zA-Z0-9_]+", name):
+        if node.get("variadic") or name in functions or not re.fullmatch("(?:proj|geod)_[a-zA-Z0-9_]+", name):
             raise ValueError("invalid or duplicate function: "+name)
         result = node["type"]["qualType"].split("(", 1)[0].strip()
         args, values = [], []
@@ -34,7 +34,7 @@ def declarations(header, compiler):
                 args.append(argtype+" "+value)
             values.append(value)
         functions[name] = (result, ", ".join(args) or "void", ", ".join(values))
-    if len(functions) != 286 or "proj_normalize_for_visualization" not in functions:
+    if len(functions) != 307 or sum(n.startswith("proj_") for n in functions) != 286 or "proj_normalize_for_visualization" not in functions:
         raise ValueError("unexpected PROJ 9.6.2 public surface: "+str(len(functions)))
     return functions
 
@@ -43,8 +43,8 @@ def emit(folder, functions):
     # Keep the archive's hidden definitions intact. Only prefixed wrappers are
     # exported. __typeof__ makes the compiler check each definition against
     # its original prototype, including by-value coordinates and callbacks.
-    public = ['#pragma once', '#include "proj.h"', '#ifdef __cplusplus', 'extern "C" {', '#endif']
-    implementation = ['#include "proj.h"']
+    public = ['#pragma once', '#include "api.h"', '#ifdef __cplusplus', 'extern "C" {', '#endif']
+    implementation = ['#include "api.h"']
     remap, exports = [], []
     for name, (result, args, values) in sorted(functions.items()):
         symbol = "shared_"+name
@@ -62,10 +62,11 @@ def emit(folder, functions):
 
 def generate(sdk, prefix, folder, clang="clang"):
     folder.mkdir(exist_ok=True, parents=True)
-    src = prefix/"include/proj.h"
-    shutil.copyfile(src, folder/"proj.h")
+    for name in ("proj.h", "proj_experimental.h", "geodesic.h"):
+        shutil.copyfile(prefix/"include"/name, folder/name)
+    (folder/"api.h").write_text('#include "proj.h"\n#include "geodesic.h"\n')
     compiler = [clang, "-target", TARGETS[sdk], "-I"+str(folder)]
-    functions = declarations(folder/"proj.h", compiler)
+    functions = declarations(folder/"api.h", compiler)
     emit(folder, functions)
     subprocess.run([*compiler, "-x", "c", "-std=c11", "-ffreestanding", "-fPIC", "-fvisibility=hidden",
                     "-Werror=incompatible-pointer-types", "-O2", "-c", str(folder/"proj_shared.c"),

@@ -23,6 +23,7 @@ def patch_sources(src):
         if contents.count(old) != 1:
             raise ValueError("unexpected upstream source: "+name+" "+old)
         path.write_text(contents.replace(old, new))
+    replace("pyproj/_geod.pxd", 'extern from "geodesic.h"', 'extern from "proj_shared.h"')
     replace("pyproj/proj.pxi", 'extern from "proj.h"', 'extern from "proj_shared.h"')
     replace("setup.py", 'libraries = ["proj"]', 'libraries = ["proj_shared"]')
     replace("setup.py", 'library_dirs if os.name != "nt" and sys.platform != "cygwin" else None',
@@ -85,22 +86,24 @@ def audit(wheel, sdk, directory):
                     raise ValueError("invalid shared provider")
                 continue
             module = Path(path).name.split(".")[0]
+            if path != f"pyproj/{module}.cpython-315-{sdk}.so" or info["install_names"] != ["@rpath/"+Path(path).name]:
+                raise ValueError("wrong Python ABI or install name "+path)
             if module in seen or module not in MODULES or PYTHON not in deps:
                 raise ValueError("ambiguous or unlinked Python module "+path)
             seen.add(module)
             for symbol, library in bindings.items():
                 if symbol.startswith(("_Py", "__Py")) and library != PYTHON:
                     raise ValueError("wrong Python ordinal "+symbol)
-                if symbol.startswith("_proj_"):
+                if symbol.startswith(("_proj_", "_geod_")):
                     raise ValueError("direct PROJ reference "+symbol)
-                if symbol.startswith("_shared_proj_") or library == IDENTITY:
+                if symbol.startswith(("_shared_proj_", "_shared_geod_")) or library == IDENTITY:
                     if library != IDENTITY or symbol not in exports:
                         raise ValueError("incorrect provider binding "+symbol)
                     consumers.add(module)
             from state_ownership import definitions
             if any(f == "PROJ" for f, *_ in definitions(blob)):
                 raise ValueError("static PROJ duplicate "+path)
-    if seen != MODULES or not {"_crs", "_transformer", "_context"} <= consumers:
+    if seen != MODULES or not {"_crs", "_transformer", "_context", "_geod"} <= consumers:
         raise ValueError("missing PROJ consumers")
     print("Strict pyproj linkage", sdk, sorted(consumers), "shared ABI", len(exports))
 

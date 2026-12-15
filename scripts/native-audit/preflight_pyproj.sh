@@ -21,7 +21,7 @@ inc=$(python -c 'import sysconfig; print(sysconfig.get_path("include"))')
 for f in pyproj/*.c; do
     clang -fPIC -I"$inc" -I"$PROJ_INCDIR" -c "$f" -o "$f.o"
     nm -u "$f.o" | awk '{print $NF}' > "$f.imports"
-    if grep '^proj_' "$f.imports"; then exit 1; fi
+    if grep -E '^(proj|geod)_' "$f.imports"; then exit 1; fi
 done
 python - <<'PY'
 from pathlib import Path
@@ -30,8 +30,8 @@ files = sorted(Path("pyproj").glob("*.c.imports"))
 if len(files) != 10:
     raise ValueError(files)
 for path in files:
-    symbols = {s for s in path.read_text().splitlines() if s.startswith("shared_proj_")}
+    symbols = {s for s in path.read_text().splitlines() if s.startswith(("shared_proj_", "shared_geod_"))}
     print(path.name, len(symbols))
-    if symbols-exports or (path.stem.split(".")[0] in {"_context", "_crs", "_transformer"} and not symbols):
+    if symbols-exports or (path.stem.split(".")[0] in {"_context", "_geod", "_crs", "_transformer"} and not symbols):
         raise ValueError(path)
 PY

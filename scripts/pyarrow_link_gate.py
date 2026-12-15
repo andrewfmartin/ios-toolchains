@@ -25,6 +25,7 @@ def verify(commands, sdk, prefix, framework):
             continue
         args = shlex.split(line)
         name = Path(args[args.index("-o")+1]).name
+        print(name, flush=True)
         require(name not in seen, "duplicate output")
         seen.add(name)
         require(not re.search(r"dynamic_lookup|-undefined|-flat_namespace| -bundle| -U |@[^ ]+\.rsp", line),
@@ -36,7 +37,8 @@ def verify(commands, sdk, prefix, framework):
                 and all(t == triple for t in triples), "incorrect deployment")
         require(" -arch arm64 " in line and ("iPhoneOS" if sdk == "iphoneos" else "iPhoneSimulator") + ".platform/" in line,
                 "incorrect SDK")
-        require("-F" + framework in args and "-framework Python" in line, "wrong Python")
+        require([a for a in args if a.endswith("Python.framework/Python")] ==
+                [framework + "/Python.framework/Python"], "wrong Python")
         require(args[args.index("-install_name")+1] == "@rpath/" + name, "install name")
         archives = [a for a in args if a.endswith(".a")]
         if name == runtime:
@@ -45,6 +47,7 @@ def verify(commands, sdk, prefix, framework):
                     and all("-force_load -Xlinker " + a in line for a in expected), "archive ownership")
         else:
             require(not archives and any(Path(a).name == runtime for a in args), "missing canonical runtime")
+    print("Generated link outputs", sdk, sorted(seen), flush=True)
     expected = {runtime} | {m + suffix for m in MODULES}
     if seen != expected:
         raise ValueError(f"incorrect link inventory: {seen ^ expected}")

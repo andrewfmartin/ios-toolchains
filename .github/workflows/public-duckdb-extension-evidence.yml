@@ -1,0 +1,27 @@
+name: Public DuckDB extension evidence reconciliation
+on:
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16843279750/zip" > evidence.zip
+          echo 'e4cbf1ee2dd124fba9d2f50baa2521febbf5abd8df032b6a7323871a97bea4c8  evidence.zip' | sha256sum -c -
+          unzip -q evidence.zip -d evidence
+          python3 scripts/native-audit/duckdb_extension_evidence.py evidence extension-evidence.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: duckdb-extension-evidence
+          path: extension-evidence.json

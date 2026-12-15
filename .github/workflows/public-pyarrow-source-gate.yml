@@ -1,0 +1,27 @@
+name: Public PyArrow source gate
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/patch_pyarrow_ios.py'
+      - 'scripts/prepare-pyarrow-ios.py'
+      - '.github/workflows/public-pyarrow-source-gate.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          python3 -m py_compile scripts/patch_pyarrow_ios.py scripts/prepare-pyarrow-ios.py
+          python3 scripts/verify-pyarrow-source.py --report source-gate.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pyarrow-source-gate
+          path: source-gate.json

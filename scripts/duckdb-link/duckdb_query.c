@@ -2,6 +2,14 @@
  * Materialized result and DuckDB memory_limit are not hard process quotas. */
 #include "duckdb.h"
 #include <stdio.h>
+#include <string.h>
+
+// duckdb_static_extension.h at DuckDB v2.0.0 (d54cbbe3). The Apple
+// SDK provides duckdb.h. DuckDB owns the descriptor layout and lifetime.
+struct duckdb_extension_descriptor;
+extern int32_t duckdb_extension_core_functions_describe(struct duckdb_extension_descriptor *);
+extern int32_t duckdb_register_static_extension(int32_t (*)(struct duckdb_extension_descriptor *));
+
 static int field(FILE *out, const char *s) {
     if (!s || fputc('"',out)==EOF) return -1;
     for (;*s;s++) {
@@ -14,6 +22,12 @@ int bli_duckdb_query(const char *sql, FILE *out, FILE *err, idx_t max_rows) {
     if (!sql || !out || !err || !max_rows || max_rows>100000) return 2;
     duckdb_config cfg=NULL; duckdb_database db=NULL; duckdb_connection con=NULL;
     duckdb_result result={0}; int have_result=0; char *message=NULL; int rc=1;
+    // Registration is idempotent for the same descriptor, before each open.
+    if (strcmp(duckdb_library_version(),"v2.0.0") ||
+        duckdb_register_static_extension(duckdb_extension_core_functions_describe)) {
+        fputs("DuckDB version or static core_functions registration failed\n",err);
+        return 1;
+    }
     if (duckdb_create_config(&cfg)!=DuckDBSuccess ||
         duckdb_set_config(cfg,"enable_external_access","false")!=DuckDBSuccess ||
         duckdb_set_config(cfg,"autoinstall_known_extensions","false")!=DuckDBSuccess ||

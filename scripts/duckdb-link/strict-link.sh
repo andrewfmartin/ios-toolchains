@@ -32,6 +32,10 @@ for sdk in iphoneos iphonesimulator macosx; do
   xcrun otool -L "$d/duckdb-acceptance" | tee "$report/dependencies.txt"
   xcrun nm -m -u "$d/duckdb-acceptance" > "$report/undefined.txt"
   if grep -i 'dynamically looked up' "$report/undefined.txt"; then echo 'Unexpected dynamic lookup';exit 1;fi
+  if [[ "$sdk" == iphonesimulator ]]; then cp "$d/duckdb-acceptance" "$work/sim-test"; fi
   if [[ "$sdk" == macosx ]]; then "$d/duckdb-acceptance" | tee "$report/host-result.txt"; fi
 done
-printf '%s\n' 'Apple cross-links and macOS fixture passed; iOS execution and app integration still pending.' | tee "$output/validation.txt"
+printf '%s\n' 'Apple cross-links and macOS fixture passed; device execution and app integration still pending.' | tee "$output/validation.txt"
+sim=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; print(next(d["udid"] for r,ds in json.load(sys.stdin)["devices"].items() if ".iOS-26-" in r for d in ds if d["name"].startswith("iPhone")))')
+xcrun simctl bootstatus "$sim" -b
+xcrun simctl spawn "$sim" "$work/sim-test" 2>&1 | tee "$output/iphonesimulator/runtime.log"

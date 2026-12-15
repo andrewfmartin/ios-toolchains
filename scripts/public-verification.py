@@ -10,7 +10,9 @@ LANES = {
     # directly and leave reassembly to an explicit change of provider pins.
     "verify-preserved-wheelhouse": ["scripts/native-audit/wheelhouse_inventory.py", "scripts/native-audit/macho_inventory.py"],
     "public-proj-archive": ["scripts/native-audit/"+p for p in (
-        "proj_provider.py", "preflight_pyproj.sh", "pyproj_consumer.py", "macho_inventory.py", "arrow_closure.py")],
+        "darwin_archive.py", "proj_provider.py", "preflight_pyproj.sh", "pyproj_consumer.py", "macho_inventory.py", "arrow_closure.py")],
+    "public-storage-closure": ["scripts/native-audit/"+p for p in (
+        "storage_provider.py", "storage_control.c", "darwin_archive.py", "macho_inventory.py")],
     "public-science-analysis": ["scripts/native-audit/state_parity.py", "scripts/native-audit/projection_reference.py"],
     "public-node-provider": ["scripts/node-probe/inspect_sdk.py", "scripts/native-audit/arrow_closure.py", "scripts/native-audit/macho_inventory.py"],
     "public-science-ownership": ["scripts/native-audit/science_ownership.py", "scripts/native-audit/state_ownership.py", "scripts/native-audit/macho_inventory.py", "scripts/native-audit/arrow_closure.py"],

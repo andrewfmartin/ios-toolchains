@@ -1,0 +1,65 @@
+name: HDF5 and NetCDF archive ownership and serialized Linux control
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/public-storage-closure.yml'
+      - 'scripts/native-audit/storage_provider.py'
+      - 'scripts/native-audit/storage_control.c'
+      - 'scripts/native-audit/darwin_archive.py'
+permissions:
+  contents: read
+jobs:
+  slices:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Reconcile preserved archive definitions and platform metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for n in hdf5 netcdf; do
+            gh release download "science-$n-49161169659-1" --pattern "$n-ios-arm64.zip" --output "$n.zip"
+          done
+          sha256sum -c - <<'PINS'
+          1bb8c837ffaef753b3ea07c693f3575e013273f19234862084289b6b6d32fa47  hdf5.zip
+          93c7143a3bc3b9e3c630b56b2b328748e65b44e8704bc29dd1a27198f8819972  netcdf.zip
+          PINS
+          for n in hdf5 netcdf; do unzip -q "$n.zip"; (cd "$n" && sha256sum -c SHA256SUMS); done
+          python3 scripts/native-audit/storage_provider.py 2>&1 | tee archive.log
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: storage-archive-evidence
+          path: |
+            archive.log
+            storage-closure.json
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Exercise one dynamically resolved host HDF5 library
+        run: |
+          set -euo pipefail
+          exec > >(tee host.log) 2>&1
+          sudo apt-get update && sudo apt-get install -y libnetcdf-dev libhdf5-dev
+          cc -Wall -Wextra -Werror -pthread scripts/native-audit/storage_control.c $(pkg-config --cflags --libs hdf5 netcdf) -o test-storage
+          ldd ./test-storage | tee linkage
+          test "$(grep -Ec '^\s*libhdf5(_serial)?\.so\.' linkage)" -eq 1
+          test "$(grep -Ec '^\s*libnetcdf\.so\.' linkage)" -eq 1
+          mkdir isolated && cd isolated
+          HDF5_PLUGIN_PRELOAD=:: timeout 60 ../test-storage
+          test -z "$(ls -A)"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: storage-host-evidence
+          path: host.log

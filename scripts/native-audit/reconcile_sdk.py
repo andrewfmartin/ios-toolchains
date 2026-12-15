@@ -17,4 +17,6 @@ if __name__=="__main__":
     result=reconcile(json.loads(Path(sys.argv[1]).read_text()))
     Path(sys.argv[2]).write_text(json.dumps(result,indent=2))
     print(result["categories"])
+    print("targets",result["targets"])
+    for finding in result["findings"][:6]: print(finding["detail"][:400])
     if not result["count"]: raise SystemExit("unexpected empty historical report")

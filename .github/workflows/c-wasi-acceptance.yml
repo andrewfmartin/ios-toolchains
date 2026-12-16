@@ -1,0 +1,30 @@
+name: C WASI genuine compilation acceptance
+on:
+  workflow_dispatch:
+  push:
+    branches: [engineering/astra-providers]
+    paths: ['.github/workflows/c-wasi-acceptance.yml', 'scripts/c-wasi/**']
+permissions:
+  contents: read
+jobs:
+  compile-execute:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install real compiler and WASI sysroot
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 lld-18 wasi-libc libclang-rt-18-dev-wasm32
+          clang-18 --version
+          node --version
+      - name: Compile and execute independent cases
+        run: bash scripts/c-wasi/check.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c-wasi-acceptance-${{ github.run_id }}
+          path: out/c-wasi/
+          if-no-files-found: warn

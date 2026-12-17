@@ -41,5 +41,14 @@ int main() {
     main.release(p,8,0);
     a.Free(p,8);
   }
+  using Ticket = node_memory::External<void(*)(void*,size_t,void*)>;
+  int freed=0;
+  auto release=[](void*,size_t,void* hint){ ++*static_cast<int*>(hint); };
+  auto* ticket=Ticket::create(&h,8,release,&freed);
+  assert(ticket && !node_memory_end_v1(used));
+  assert(!Ticket::create(&used,1,release,&freed) && freed==1);
+  std::thread transferred([&]{Ticket::dispose(&h,8,ticket);});
+  transferred.join();
+  assert(freed==2);
   assert(!used[0] && !used[1] && node_memory_end_v1(used));
 }

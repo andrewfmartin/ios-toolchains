@@ -1,3 +1,4 @@
+#include <new>
 #include "hooks.h"
 #include <mutex>
 namespace node_memory {
@@ -36,11 +37,35 @@ class Capture {
     }
     return p;
   }
+  bool enabled() const { return h.context != nullptr; }
   bool external(void* p, size_t n) {
     return !h.context || (p && h.reserve(h.context,n,1) && h.commit(h.context,p,n,1));
   }
   void release(void* p, size_t n, int external) {
     if (p && h.context) h.release(h.context,p,n,external);
+  }
+};
+}
+namespace node_memory {
+// The store, not the originating isolate, owns this capture. Its destructor
+// keeps end() from succeeding during the original release callback.
+template<class Deleter> struct External {
+  Capture capture;
+  Deleter deleter;
+  void* hint;
+  External(Deleter d,void* h):deleter(d),hint(h){}
+  static External* create(void* p,size_t n,Deleter d,void* h) {
+    auto* ticket=new(std::nothrow) External(d,h);
+    if (ticket && ticket->capture.external(p,n)) return ticket;
+    d(p,n,h);
+    delete ticket;
+    return nullptr;
+  }
+  static void dispose(void* p,size_t n,void* h) {
+    auto* ticket=static_cast<External*>(h);
+    ticket->capture.release(p,n,1);
+    ticket->deleter(p,n,ticket->hint);
+    delete ticket;
   }
 };
 }

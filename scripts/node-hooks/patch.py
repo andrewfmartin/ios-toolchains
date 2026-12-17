@@ -42,3 +42,45 @@ for name in ['hooks.inc', 'hooks.h']:
     shutil.copy(here / name, src / name)
 header.write_text(h)
 impl.write_text(c + '\n' + (here / 'api.inc').read_text())
+
+# Upstream's direct external adoption is independent of the internal
+# RegisterPointer debugging interface. Preserve the V8 deleter across transfer.
+def edit(relative, edits):
+    path = src / relative
+    content = path.read_text()
+    for old, new in edits:
+        content = sub(content, old, new)
+    path.write_text(content)
+
+
+direct = '  return ArrayBuffer::NewBackingStore(data, byte_length, deleter, deleter_data);'
+edit('util.cc', [(direct, '''  if (data != nullptr && byte_length != 0) {
+    node_memory::Capture current;
+    if (current.enabled()) {
+      using Ticket = node_memory::External<BackingStore::DeleterCallback>;
+      Ticket* ticket = Ticket::create(data, byte_length, deleter, deleter_data);
+      if (ticket == nullptr) return nullptr;
+      auto result = ArrayBuffer::NewBackingStore(
+          data, byte_length, Ticket::dispose, ticket);
+      if (!result) Ticket::dispose(data, byte_length, ticket);
+      return result;
+    }
+  }
+''' + direct)])
+edit('crypto/crypto_util.cc', [
+    ('  std::unique_ptr<BackingStore> store = ReleaseToBackingStore(env);',
+     '  std::unique_ptr<BackingStore> store = ReleaseToBackingStore(env);\n  if (!store) return {};'),
+    ('  Local<ArrayBuffer> ab = ToArrayBuffer(env);',
+     '  Local<ArrayBuffer> ab = ToArrayBuffer(env);\n  if (ab.IsEmpty()) return {};')])
+edit('crypto/crypto_kem.cc', [
+    ('shared_key.ToArrayBuffer(env))', 'shared_buffer)'),
+    ('ciphertext.ToArrayBuffer(env))', 'cipher_buffer)'),
+    ('    Local<Object> output = Object::New(env->isolate());', '''    auto shared_buffer = shared_key.ToArrayBuffer(env);
+    if (shared_buffer.IsEmpty()) return Nothing<void>();
+    auto cipher_buffer = ciphertext.ToArrayBuffer(env);
+    if (cipher_buffer.IsEmpty()) return Nothing<void>();
+    Local<Object> output = Object::New(env->isolate());''')])
+edit('node_sea.cc', [('  CHECK(store);', '''  if (!store) {
+    THROW_ERR_MEMORY_ALLOCATION_FAILED(args.GetIsolate());
+    return;
+  }''')])

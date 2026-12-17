@@ -2,6 +2,9 @@
 set -euo pipefail
 root=$PWD
 mkdir -p receipt
+git rev-parse HEAD > receipt/recipe.sha
+git -C donor rev-parse HEAD > receipt/donor.sha
+shasum -a 256 scripts/node-hooks/{hooks.h,hooks.inc,patch.py,api.inc} > receipt/patch.sha256
 export NODE_IOS_CACHE="$RUNNER_TEMP/node-$GITHUB_RUN_ID"
 export NODE_IOS_XCFRAMEWORK="$root/node.xcframework"
 export NODE_IOS_JOBS=6

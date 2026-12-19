@@ -17,3 +17,8 @@ void oversized_record(void) {
                                             "(i11)", 5, NULL, NULL, 0, NULL, 0);
 }
 #endif
+
+struct real_exchange { int8_t text[25]; double value; };
+_Static_assert(offsetof(struct real_exchange,value) == 32, "binary64 alignment");
+static struct real_exchange real_record;
+struct real_exchange *real_address(void) { return &real_record; }

@@ -23,7 +23,7 @@ while read -r digest url; do
                 '*/libcxx/src/*' '*/libcxxabi/src/*' '*/libcxxabi/include/*' \
                 '*/libcxx/LICENSE.TXT' '*/libcxxabi/LICENSE.TXT' '*/flang/LICENSE.TXT' \
                 '*/flang/lib/Optimizer/CodeGen/TypeConverter.cpp' '*/flang/lib/Frontend/CompilerInvocation.cpp' \
-                '*/flang/module/*' '*/flang/include/flang/*' '*/flang-rt/lib/runtime/*' '*/flang-rt/include/*' '*/flang-rt/LICENSE.TXT' \
+                '*/flang/lib/Decimal/*' '*/flang/module/*' '*/flang/include/flang/*' '*/flang-rt/lib/runtime/*' '*/flang-rt/include/*' '*/flang-rt/LICENSE.TXT' \
                 '*/compiler-rt/lib/builtins/*' '*/compiler-rt/LICENSE.TXT' \
                 '*/flang/tools/flang-driver/*' '*/flang/lib/Optimizer/CodeGen/Target.cpp'
             ;;
@@ -49,6 +49,9 @@ for component in compiler-rt flang flang-rt libcxx libcxxabi; do
 done
 flags=(--target=wasm64-unknown-wasi --sysroot="$PWD/sysroot" -O2 -Wno-deprecated
        -ffunction-sections -fdata-sections -ffile-prefix-map="$work"=.)
+clang "${flags[@]}" -D_GNU_SOURCE -fno-builtin \
+    '-Dweak_alias(old,new)=extern __typeof__(old) new __attribute__((__weak__,__alias__(#old)))' \
+    -c libc-top-half/musl/src/ctype/toupper.c -o toupper.c.o
 for src in dlmalloc/src/dlmalloc.c libc-bottom-half/sources/{errno,__errno_location,sbrk,abort}.c \
            cloud-errno.c libc-top-half/musl/src/string/{memcpy,memset,memmove,memcmp,memchr,strlen}.c; do
     clang "${flags[@]}" -D_GNU_SOURCE -fno-builtin -DBULK_MEMORY_THRESHOLD=32 \
@@ -161,6 +164,6 @@ for b in 32 64; do
     llvm-nm -u assign-selected.o > undefined.txt
     if grep -Ev ' U (__stack_pointer|__indirect_function_table|malloc|free|memcpy|memmove|memset|strlen)$' undefined.txt; then exit 1; fi
     source "$here/internal-io.sh"
-    llvm-ar rcs "$lib/libflang_rt.a" power-rt.o binding.o selected.o allocation.o assign-selected.o internal.o
+    llvm-ar rcs "$lib/libflang_rt.a" power-rt.o binding.o selected.o allocation.o assign-selected.o internal.o transfer.o
 done
 source "$here/accept.sh"

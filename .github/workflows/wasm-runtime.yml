@@ -20,7 +20,17 @@ jobs:
           mkdir results
           cp "$RUNNER_TEMP/profile/SHA256SUMS" results/
           cp -R "$RUNNER_TEMP/profile/modules" results/
+          mkdir results/sysroot
+          cp -R "$RUNNER_TEMP/profile/sysroot/licenses" results/sysroot/
+          cp "$RUNNER_TEMP/profile/sysroot/packages.sha256" results/sysroot/
+          for target in wasm32-wasi wasm64-wasi; do
+            mkdir -p "results/sysroot/lib/$target" "results/sysroot/include/$target"
+            cp "$RUNNER_TEMP/profile/sysroot/lib/$target/"libflang*.a "results/sysroot/lib/$target/"
+            cp "$RUNNER_TEMP/profile/sysroot/include/$target/ISO_Fortran_binding.h" "results/sysroot/include/$target/"
+          done
           cd results
+          grep -E '  sysroot/(licenses/|packages.sha256|lib/[^/]+/libflang.*[.]a$|include/[^/]+/ISO_Fortran_binding.h$)' SHA256SUMS | sha256sum -c -
+          test "$(find sysroot/lib -name 'libflang*.a' | wc -l)" -eq 4
           grep '  modules/.*\.wasm$' SHA256SUMS | sha256sum -c -
           test "$(find modules -type f | wc -l)" -eq 6
       - uses: actions/upload-artifact@v4

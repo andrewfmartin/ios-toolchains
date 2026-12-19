@@ -89,3 +89,18 @@ formats, and list-directed statements are outside this selection. Unhandled
 errors trap. Discard the instance after a trap. record_address returns the
 module-owned 11-byte field, followed by one pad byte and a 32-bit integer.
 Use only trusted callers, never arbitrary guest addresses.
+
+The same internal modules support finite binary64 exchange with ES25.16E3.
+real_address returns a 25-byte field and a double at offset 32. format_real
+and parse_real preserve the destination on failure. Nonfinite values return
+-1, other editing failures return Flang IOSTAT. The input grammar follows
+Fortran formatted input, including implied decimal rules. The output carries
+17 significant digits. Native and target checks compare exact records and
+reconstructed bits, including signed zero and subnormal values. The pinned
+decimal library and scalar TRANSFER are linked without host I/O. Floating
+exception flags and nondefault rounding modes are outside the profile.
+
+Link libflang_records.a before libflang_rt.a for the BIND(C) entry points.
+The action retains both target archives, CFI headers, package pins and
+licenses alongside the six runnable modules. Reconstruct the remaining
+sysroot inputs with build.sh before linking a new consumer.

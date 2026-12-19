@@ -223,3 +223,21 @@
 -  return common::visit([&](auto &x) { return x.get().InquirePos(); }, u_);
 +  return VisitInternal([&](auto &x) { return x.get().InquirePos(); }, u_);
  }
+--- a/flang-rt/lib/runtime/io-api.cpp
++++ b/flang-rt/lib/runtime/io-api.cpp
+@@ -1111,6 +1111,11 @@
+   }
+-  StaticDescriptor<0> staticDescriptor;
+-  Descriptor &descriptor{staticDescriptor.descriptor()};
+-  descriptor.Establish(TypeCategory::Real, 8, reinterpret_cast<void *>(&x), 0);
+-  return descr::DescriptorIO<Direction::Input>(*cookie, descriptor);
++  // Scalar internal input only. Use the same editor as FormattedRealIO<8>
++  // without dispatching the full descriptor and external unit machinery.
++  if (cookie->BeginReadingRecord()) {
++    if (auto edit{cookie->GetNextDataEdit()}) {
++      return edit->descriptor == DataEdit::ListDirectedNullValue ||
++          EditRealInput<8>(*cookie, *edit, reinterpret_cast<void *>(&x));
++    }
++  }
++  return false;
+ }

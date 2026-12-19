@@ -1,5 +1,6 @@
 """Run the linked targets without imports, host files or unbounded memory."""
 import sys
+import struct
 from pathlib import Path
 
 import wasmtime as w
@@ -132,6 +133,24 @@ for width in (32, 64):
         require(f["parse_number"](s, base, base+12) == status)
         require(memory.read(s, base+12, base+16) ==
                 ((1 << 31) - 1 if status else 42).to_bytes(4, "little", signed=True))
+    native = Path("native-real.bin").read_bytes()
+    base = f["real_address"](s)
+    values = (0., -0., 4.25, -1.125, 1./3., sys.float_info.min, 5e-324, sys.float_info.max)
+    require(len(native) == 25*len(values))
+    for i, x in enumerate(values):
+        require(f["format_real"](s, x, base) == 0)
+        require(memory.read(s, base, base+25) == native[25*i:25*(i+1)])
+        require(f["parse_real"](s, base, base+32) == 0)
+        require(memory.read(s, base+32, base+40) == struct.pack("<d", x))
+    for x in (float("inf"), -float("inf"), float("nan")):
+        require(f["format_real"](s, x, base) == -1)
+        require(memory.read(s, base, base+25) == native[-25:])
+    for data, status in [(b"abc", 1030), (b"NaN", -1), (b"1.0E+999", 1036), (b"1.25", 0)]:
+        memory.write(s, data.rjust(25), base)
+        require(f["parse_real"](s, base, base+32) == status)
+        require(memory.read(s, base+32, base+40) ==
+                struct.pack("<d", sys.float_info.max if status else 1.25))
+    print(f"wasm{width} binary64 record bytes match native Flang, invalid and nonfinite recovery passed")
     if width == 32:
         try:
             f["oversized_record"](s)

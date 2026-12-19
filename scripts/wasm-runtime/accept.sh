@@ -53,10 +53,14 @@ for b in 32 64; do
     for direction in Input Output; do
         grep -E "call .*@_FortranAioBeginInternalFormatted$direction\\(ptr [^,]+, i64 11, ptr [^,]+, i64 5," "formatted$b.ll"
     done
+    for entry in Transfer ioInputReal64 ioOutputReal64; do
+        grep -E "call .*@_FortranA$entry\(" "formatted$b.ll"
+    done
     clang --target="$triple" -c "formatted$b.ll" -o "formatted$b.o"
+    llvm-ar rcs "$lib/libflang_records.a" "formatted$b.o"
     clang --target="$triple" --sysroot="$out/sysroot" -O2 -c "$here/record.c" -o "record$b.o"
     io=(wasm-ld -mwasm$b --no-entry --fatal-warnings --export=format_number --export=parse_number
-        --export=record_address "record$b.o" "formatted$b.o")
+        --export=record_address --export=real_address --export=format_real --export=parse_real "record$b.o" "$lib/libflang_records.a")
     if [[ $b == 32 ]]; then io+=(--export=oversized_record); fi
     reject 'undefined symbol: _FortranAioBeginInternalFormattedOutput' "${io[@]}" -o invalid.wasm
     "${io[@]}" "$lib/libflang_rt.a" "$lib/libc.a" "$lib/libclang_rt.builtins-wasm$b.a" \

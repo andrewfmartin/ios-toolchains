@@ -27,3 +27,17 @@ function word(i) bind(c)
  integer(c_size_t) :: word
  word=i+c_sizeof(i)
 end function
+function section(invalid) bind(c) result(value)
+ use, intrinsic :: iso_c_binding
+ integer(c_int), value :: invalid
+ integer(c_int) :: value
+ integer(c_int) :: x(5) = [2, 3, 10, 20, 30]
+ interface
+  integer(c_int) function descend(x, invalid) bind(c)
+   import :: c_int
+   integer(c_int), intent(in) :: x(:)
+   integer(c_int), value :: invalid
+  end function
+ end interface
+ value = descend(x, invalid)
+end function

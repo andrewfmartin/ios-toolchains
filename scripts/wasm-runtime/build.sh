@@ -23,7 +23,7 @@ while read -r digest url; do
                 '*/libcxx/src/*' '*/libcxxabi/src/*' '*/libcxxabi/include/*' \
                 '*/libcxx/LICENSE.TXT' '*/libcxxabi/LICENSE.TXT' '*/flang/LICENSE.TXT' \
                 '*/flang/lib/Optimizer/CodeGen/TypeConverter.cpp' '*/flang/lib/Frontend/CompilerInvocation.cpp' \
-                '*/flang/module/*' '*/flang/include/flang/*' '*/flang-rt/lib/runtime/complex-powi.cpp' \
+                '*/flang/module/*' '*/flang/include/flang/*' '*/flang-rt/lib/runtime/*' '*/flang-rt/include/*' '*/flang-rt/LICENSE.TXT' \
                 '*/compiler-rt/lib/builtins/*' '*/compiler-rt/LICENSE.TXT' \
                 '*/flang/tools/flang-driver/*' '*/flang/lib/Optimizer/CodeGen/Target.cpp'
             ;;
@@ -44,7 +44,7 @@ lib="$PWD/sysroot/lib/wasm64-wasi"
 mkdir -p "$inc/c++" "$lib" sysroot/licenses
 cp -R "$LLVM/include/wasm32-wasi/c++/v1" "$inc/c++/"
 cp LICENSE* libc-top-half/musl/COPYRIGHT sysroot/licenses/
-for component in compiler-rt flang libcxx libcxxabi; do
+for component in compiler-rt flang flang-rt libcxx libcxxabi; do
     cp "../llvm-src/$component/LICENSE.TXT" "sysroot/licenses/$component.txt"
 done
 flags=(--target=wasm64-unknown-wasi --sysroot="$PWD/sysroot" -O2 -Wno-deprecated
@@ -106,6 +106,21 @@ for b in 32 64; do
     done
     clang++ --target="$triple" --sysroot="$sys" -O2 -fno-exceptions -fno-rtti -ffunction-sections \
         -std=c++20 -Illvm-src/flang/include -c llvm-src/flang-rt/lib/runtime/complex-powi.cpp -o power-rt.o
-    llvm-ar rcs "$lib/libflang_rt.a" power-rt.o
+    runtime=llvm-src/flang-rt/lib/runtime
+    # Keep only the upstream non-owning descriptor operations. Allocation
+    # needs the full runtime's payload validator and diagnostic machinery.
+    sed '/^RT_API_ATTRS int CFI_allocate(/,/^RT_API_ATTRS int CFI_is_contiguous(/{ /^RT_API_ATTRS int CFI_is_contiguous(/!d; }' \
+        "$runtime/ISO_Fortran_binding.cpp" > descriptors.cpp
+    clang++ --target="$triple" --sysroot="$sys" -O2 -fno-exceptions -fno-rtti -ffunction-sections \
+        -std=c++20 -Illvm-src/flang/include -Illvm-src/flang-rt/include -I"$runtime" \
+        -c descriptors.cpp -o descriptors.o
+    clang++ --target="$triple" --sysroot="$sys" -O2 -fno-exceptions -fno-rtti -ffunction-sections \
+        -std=c++20 -Illvm-src/flang/include -Illvm-src/flang-rt/include -I"$runtime" \
+        -c "$runtime/type-code.cpp" -o types.o
+    wasm-ld -mwasm$b --fatal-warnings -r descriptors.o types.o -o binding.o
+    llvm-nm -u binding.o > undefined.txt
+    if grep -Ev ' U __(stack_pointer|indirect_function_table)$' undefined.txt; then exit 1; fi
+    cp llvm-src/flang/include/flang/ISO_Fortran_binding.h "$out/sysroot/include/wasm$b-wasi/"
+    llvm-ar rcs "$lib/libflang_rt.a" power-rt.o binding.o
 done
 source "$here/accept.sh"

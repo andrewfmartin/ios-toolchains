@@ -18,3 +18,29 @@ int powcheck(int n) {
  if(n==-1) return __real__ z==0.5 && __imag__ z==-0.5;
  return __real__ z==1 && __imag__ z==0;
 }
+
+#include <ISO_Fortran_binding.h>
+int descend(const CFI_cdesc_t *src, int invalid) {
+ if (src->version != CFI_VERSION || src->rank != 1 ||
+     src->elem_len != sizeof(int) || src->dim[0].extent != 5 ||
+     !CFI_is_contiguous(src)) return -1;
+ CFI_CDESC_T(1) storage = {0};
+ CFI_cdesc_t *view = (CFI_cdesc_t *)&storage;
+ view->version = src->version;
+ view->attribute = CFI_attribute_other;
+ view->rank = 1;
+ view->type = src->type;
+ view->elem_len = src->elem_len;
+ CFI_index_t end = src->dim[0].lower_bound, begin = end + (invalid ? 5 : 4), stride = -2;
+ int rc = CFI_section(view, src, &begin, &end, &stride);
+ if (rc) return -rc;
+ if (invalid || view->dim[0].extent != 3 || CFI_is_contiguous(view)) return -2;
+ int value = 0;
+ for (int i=0; i<3; ++i) {
+   CFI_index_t index = view->dim[0].lower_bound + i;
+   const int *element = CFI_address(view, &index);
+   if (element != (const int *)src->base_addr + (4-2*i)) return -3;
+   value += *element;
+ }
+ return value;
+}

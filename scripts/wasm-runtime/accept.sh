@@ -17,8 +17,8 @@ for b in 32 64; do
     grep -E "define .*i$b @word\(" "mixed$b.ll"
     grep -E 'call .*@llvm.ctpop.i32' "mixed$b.ll"
     clang --target="$triple" -c "mixed$b.ll" -o "mixed$b.o"
-    clang --target="$triple" -O2 -c "$here/bridge.c" -o "bridge$b.o"
-    link=(wasm-ld -mwasm$b --fatal-warnings --no-entry --export=check --export=pass --export=powcheck
+    clang --target="$triple" -O2 --sysroot="$out/sysroot" -c "$here/bridge.c" -o "bridge$b.o"
+    link=(wasm-ld -mwasm$b --fatal-warnings --no-entry --export=check --export=pass --export=powcheck --export=section
           "bridge$b.o" "mixed$b.o" "$lib/libflang_rt.a")
     if [[ $b == 64 ]]; then
         reject 'signature mismatch: __.*tf2' "${link[@]}" "$LLVM/lib/clang/22/lib/wasi/libclang_rt.builtins-wasm64.a" -o invalid.wasm

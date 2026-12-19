@@ -14,8 +14,12 @@ units against the pinned libraries. Use bin/flang -fc1 -triple wasm32-unknown-wa
 or wasm64-unknown-wasi with the extracted LLVM shared libraries on
 LD_LIBRARY_PATH. The modules under include/flang are target specific.
 The supported subset uses the default C ABI, scalar and complex values,
-arrays and complex integer powers. The CFI size and stride fields follow
-the target index width. No general derived-type, formatted I/O or complete
+arrays and complex integer powers. The CFI size and stride fields follow the target index width.
+libflang_rt.a includes the upstream non-owning CFI address, contiguity,
+section, part selection and pointer routines. The execution check covers
+address, contiguity, reversed sections and out-of-bounds rejection.
+CFI establishment, allocation and deallocation remain unavailable.
+No general derived-type, formatted I/O or complete
 Fortran runtime support is claimed. Use strict wasm-ld diagnostics.
 The memory64 compiler-rt copy replaces the comparison member to return
 i32 as required by the backend. The original archive must fail this link.

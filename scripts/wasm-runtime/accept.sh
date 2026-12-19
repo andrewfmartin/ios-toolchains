@@ -18,9 +18,12 @@ for b in 32 64; do
     grep -E 'call .*@llvm.ctpop.i32' "mixed$b.ll"
     "${fc[@]}" -O2 -emit-llvm "$here/reduction.f90" -o "reduction$b.ll"
     clang --target="$triple" -c "reduction$b.ll" -o "reduction$b.o"
-    sed 's/reduce_matrix/runtime_matrix/' "$here/reduction.f90" > runtime.f90
+    # Flang otherwise emits the random build directory in runtime call sites.
+    echo '#line 1 "/profile/reduction.f90"' > runtime.f90
+    sed 's/reduce_matrix/runtime_matrix/' "$here/reduction.f90" >> runtime.f90
+    echo '#line 1 "/profile/masked.f90"' >> runtime.f90
     cat "$here/masked.f90" >> runtime.f90
-    "${fc[@]}" -O0 -emit-llvm runtime.f90 -o "runtime$b.ll"
+    "${fc[@]}" -O0 -cpp -emit-llvm runtime.f90 -o "runtime$b.ll"
     for op in Sum Minval Maxval; do
         grep -E "call .*@_FortranA${op}Real8\(" "runtime$b.ll"
     done

@@ -67,3 +67,14 @@ The real64 MATMUL entry point uses the upstream runtime. A 2x3 by 3x2
 product must return all four column-major values. A nonconforming inner
 dimension traps at the raw intrinsic boundary. Discard the instance on
 failure, including fatal temporary allocation failure.
+
+Both containers modules expose matrix_input() and matrix_text(length, rows,
+cols). Write up to 65536 bytes to the returned in-module buffer before each
+call. Supply exactly rows*cols comma-separated unsigned decimal uint32
+values, at most 4096 in column-major order. The result is SUM + MAXVAL -
+MINVAL through the runtime_matrix Fortran descriptor ABI. Negative results
+indicate invalid dimensions or byte count (-1), cardinality or empty field
+(-2), invalid or overflowing numeric input (-3), or descriptor failure (-4).
+The interface assumes a trusted caller and serialized access. There is no
+ambient I/O. The wasm32 traps object also instantiates libc++ byte strings
+so using them does not pull in floating-point formatting and WASI fd imports.

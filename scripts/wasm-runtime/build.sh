@@ -50,7 +50,7 @@ done
 flags=(--target=wasm64-unknown-wasi --sysroot="$PWD/sysroot" -O2 -Wno-deprecated
        -ffunction-sections -fdata-sections -ffile-prefix-map="$work"=.)
 for src in dlmalloc/src/dlmalloc.c libc-bottom-half/sources/{errno,__errno_location,sbrk,abort}.c \
-           cloud-errno.c libc-top-half/musl/src/string/{memcpy,memset,memmove,memcmp,strlen}.c; do
+           cloud-errno.c libc-top-half/musl/src/string/{memcpy,memset,memmove,memcmp,memchr,strlen}.c; do
     clang "${flags[@]}" -D_GNU_SOURCE -fno-builtin -DBULK_MEMORY_THRESHOLD=32 \
         -Dmalloc_getpagesize=65536 -c "$src" -o "$(basename "$src").o"
 done

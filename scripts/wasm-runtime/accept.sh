@@ -47,8 +47,17 @@ done
 reject 'wasm32|wasm64' wasm-ld -mwasm64 --no-entry --fatal-warnings bridge32.o mixed64.o -o invalid.wasm
 flags=(--target=wasm64-unknown-wasi --sysroot="$out/sysroot" -ffreestanding)
 reject 'only supports wasm32' clang "${flags[@]}" -include wasi/api.h -fsyntax-only -x c /dev/null
-clang++ "${flags[@]}" -fno-exceptions -fno-rtti -std=c++20 -O2 -c "$here/containers.cpp" -o containers.o
-wasm-ld -mwasm64 --fatal-warnings --no-entry --export=transform --export=append --export=reserve \
-    containers.o -L"$lib" -lc++ -lc++abi -lc "$lib/libclang_rt.builtins-wasm64.a" -o "$out/modules/containers64.wasm"
+for b in 32 64; do
+    lib="$out/sysroot/lib/wasm$b-wasi"
+    extra=()
+    if [[ $b == 32 ]]; then extra=("$lib/traps.o"); fi
+    clang++ --target=wasm$b-unknown-wasi --sysroot="$out/sysroot" -ffreestanding -fno-exceptions \
+        -fno-rtti -std=c++20 -O2 -c "$here/containers.cpp" -o "containers$b.o"
+    cpp=(wasm-ld -mwasm$b --fatal-warnings --no-entry --export=transform --export=append --export=reserve
+         --export=matrix_input --export=matrix_text "containers$b.o" "${extra[@]}" -L"$lib"
+         -lflang_rt -lc++ -lc++abi -lc "$lib/libclang_rt.builtins-wasm$b.a")
+    reject 'undefined symbol: runtime_matrix' "${cpp[@]}" -o invalid.wasm
+    "${cpp[@]}" "runtime$b.o" -o "$out/modules/containers$b.wasm"
+done
 python3 "$here/execute.py" "$out/modules"
 (cd "$out"; find bin include sysroot modules -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS)

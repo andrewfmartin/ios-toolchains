@@ -84,22 +84,36 @@ for width in (32, 64):
     require(all(f["powcheck"](s, n) == 1 for n in (0, -1, 3)))
     print(f"wasm{width} C/Fortran callbacks, explicit STAT allocation, allocatable assignment, descriptor allocation, refusal, release, sections, matmul, reductions, size, rotation and runtime powers passed")
 
-s, f = instantiate("containers64.wasm", 64)
-for i in range(2):
-    require(f["transform"](s, 100000) == 5000050000)
-    require(f["append"](s, 50000) == 50104)
-    pages = f["memory"].size(s)
-    if i:
-        require(pages == previous)
-    previous = pages
-large = (1 << 32) + 1
-require(f["reserve"](s, large) == 0 and f["reserve"](s, 4096) == 1)
-try:
-    f["transform"](s, large)
-except w.Trap as err:
-    require(err.trap_code == w.TrapCode.UNREACHABLE)
-else:
-    raise RuntimeError("oversized vector succeeded")
-s, f = instantiate("containers64.wasm", 64)
-require(f["transform"](s, 3) == 6)
-print("memory64 vector, string, reuse, allocation refusal, abort and fresh instance passed")
+    s, f = instantiate(f"containers{width}.wasm", width)
+    address = f["matrix_input"](s)
+    matrix = f["matrix_text"]
+    memory = f["memory"]
+    for data, expected in [(b"1,2,3,4,5,6", 26), (b"1,2,3,4,5", -2),
+                           (b"1,2,3,4,5,6,", -2), (b"1,2,3,4,5,6,7", -2),
+                           (b"1,2,3,4,5,6x", -3), (b"4294967296,2,3,4,5,6", -3),
+                           (b"4294967295,2,3,4,5,6", 8589934608)]:
+        memory.write(s, data, address)
+        require(matrix(s, len(data), 2, 3) == expected)
+    for args in [(0, 1, 1), (65537, 1, 1), (1, -1, 2), (1, 1, 0), (1, 65, 64)]:
+        require(matrix(s, *args) == -1)
+    memory.write(s, b"11,22,33,44", address)
+    require(matrix(s, 11, 2, 2) == 143)
+    for i in range(2):
+        total = 5000050000 if width == 64 else 5000050000 % (1 << 32)
+        require(f["transform"](s, 100000) == total)
+        require(f["append"](s, 50000) == 50104)
+        pages = memory.size(s)
+        if i:
+            require(pages == previous)
+        previous = pages
+    large = (1 << 32) + 1 if width == 64 else 1 << 30
+    require(f["reserve"](s, large) == 0 and f["reserve"](s, 4096) == 1)
+    try:
+        f["transform"](s, large)
+    except w.Trap as err:
+        require(err.trap_code == w.TrapCode.UNREACHABLE)
+    else:
+        raise RuntimeError("oversized vector succeeded")
+    s, f = instantiate(f"containers{width}.wasm", width)
+    require(f["transform"](s, 3) == 6)
+    print(f"wasm{width} C++ text to CFI reduction, vector, string, reuse, allocation refusal, abort and fresh instance passed")

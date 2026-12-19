@@ -4,6 +4,8 @@
 extern "C" {
 #endif
 // Callbacks may run concurrently. No re-entry, throwing or calls into V8.
+// Begin before constructing allocators. Any outstanding capture, including
+// an allocator constructed without hooks, prevents session admission.
 // reserve precedes allocation. commit consumes the reservation, including
 // rollback on NULL or rejection. External memory is owned by the caller.
 struct node_memory_hooks_v1 {

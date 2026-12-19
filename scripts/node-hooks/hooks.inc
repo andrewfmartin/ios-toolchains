@@ -18,12 +18,13 @@ class Capture {
     auto& s = state();
     std::lock_guard<std::mutex> lock(s.mutex);
     h = s.hooks;
-    if (h.context) ++s.users;
+    // An allocator snapshots its callbacks for life. Even a hookless
+    // allocator must retire before a governed session can begin.
+    ++s.users;
   }
   Capture(const Capture&) = delete;
   Capture& operator=(const Capture&) = delete;
   ~Capture() {
-    if (!h.context) return;
     auto& s = state();
     std::lock_guard<std::mutex> lock(s.mutex);
     --s.users;

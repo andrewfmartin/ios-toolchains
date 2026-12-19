@@ -23,6 +23,16 @@ int main() {
     },
     [](void* c,void*,size_t n,int i){ static_cast<size_t*>(c)[i]-=n; }
   };
+  {
+    node_memory::Capture preexisting;
+    assert(!preexisting.enabled());
+    std::thread admission([&]{ assert(!node_memory_begin_v1(&h)); });
+    admission.join();
+    Alloc a;
+    void* p = preexisting.allocate(&a, 9, true);
+    assert(p && !used[0]);
+    a.Free(p, 9);
+  }
   assert(node_memory_begin_v1(&h) && !node_memory_begin_v1(&h));
   {
     Alloc a;
@@ -51,4 +61,7 @@ int main() {
   transferred.join();
   assert(freed==2);
   assert(!used[0] && !used[1] && node_memory_end_v1(used));
+  assert(node_memory_begin_v1(&h));
+  assert(!node_memory_end_v1(&h));
+  assert(node_memory_end_v1(used));
 }

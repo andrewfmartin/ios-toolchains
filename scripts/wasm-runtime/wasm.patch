@@ -201,3 +201,137 @@
 -  [[noreturn]] RT_API_ATTRS void CheckFailed(const char *predicate) const;
 +      const char *predicate, const char *file, int line) const { __builtin_trap(); }
 +  [[noreturn]] RT_API_ATTRS void CheckFailed(const char *predicate) const { __builtin_trap(); }
+--- a/flang-rt/lib/runtime/ISO_Fortran_binding.cpp
++++ b/flang-rt/lib/runtime/ISO_Fortran_binding.cpp
+@@ -33,6 +33,21 @@
+   return p;
+ }
+
++// This single-threaded wasm profile exports CFI allocation to trusted
++// in-module callers only. A copied descriptor cannot free the owner.
++// Keep validation metadata separate from the caller's mutable bounds.
++struct OwnedPayload {
++  OwnedPayload *next;
++  CFI_cdesc_t *owner;
++  void *base;
++  std::size_t length;
++  CFI_rank_t rank;
++  CFI_attribute_t attribute;
++  CFI_type_t type;
++  CFI_dim_t dimensions[CFI_MAX_RANK];
++};
++static OwnedPayload *owned;
++
+ RT_API_ATTRS int CFI_allocate(CFI_cdesc_t *descriptor,
+     const CFI_index_t lower_bounds[], const CFI_index_t upper_bounds[],
+     std::size_t elem_len) {
+@@ -47,8 +62,7 @@
+     // Non-interoperable object
+     return CFI_INVALID_ATTRIBUTE;
+   }
+-  if (descriptor->attribute == CFI_attribute_allocatable &&
+-      descriptor->base_addr) {
++  if (descriptor->base_addr) {
+     return CFI_ERROR_BASE_ADDR_NOT_NULL;
+   }
+   if (descriptor->rank > CFI_MAX_RANK) {
+@@ -65,21 +79,52 @@
+     }
+   }
+   std::size_t rank{descriptor->rank};
+-  CFI_dim_t *dim{descriptor->dim};
++  if (rank && (!lower_bounds || !upper_bounds)) {
++    return CFI_INVALID_EXTENT;
++  }
++  for (auto *a{owned}; a; a = a->next) {
++    if (a->owner == descriptor) {
++      return CFI_ERROR_BASE_ADDR_NOT_NULL;
++    }
++  }
++  if (elem_len > __PTRDIFF_MAX__) {
++    return CFI_INVALID_ELEM_LEN;
++  }
++  CFI_dim_t dims[CFI_MAX_RANK];
+   std::size_t byteSize{elem_len};
+-  for (std::size_t j{0}; j < rank; ++j, ++dim) {
+-    CFI_index_t lb{lower_bounds[j]};
+-    CFI_index_t ub{upper_bounds[j]};
+-    CFI_index_t extent{ub >= lb ? ub - lb + 1 : 0};
+-    dim->lower_bound = extent == 0 ? 1 : lb;
+-    dim->extent = extent;
+-    dim->sm = byteSize;
++  for (std::size_t j{0}; j < rank; ++j) {
++    CFI_index_t lb{lower_bounds[j]}, ub{upper_bounds[j]}, extent{0};
++    if (ub >= lb && (__builtin_sub_overflow(ub, lb, &extent) ||
++                        __builtin_add_overflow(extent, 1, &extent))) {
++      return CFI_INVALID_EXTENT;
++    }
++    dims[j] = {extent == 0 ? 1 : lb, extent, static_cast<CFI_index_t>(byteSize)};
++    if (extent && byteSize > static_cast<std::size_t>(__PTRDIFF_MAX__ / extent)) {
++      return CFI_INVALID_EXTENT;
++    }
+     byteSize *= extent;
+   }
++  // The signed stride ceiling leaves room for footer and alignment.
++  auto *entry{static_cast<OwnedPayload *>(std::malloc(sizeof(OwnedPayload)))};
++  if (!entry) {
++    return CFI_ERROR_MEM_ALLOCATION;
++  }
+   void *p{runtime::AllocateValidatedPointerPayload(byteSize)};
+-  if (!p && byteSize) {
++  if (!p) {
++    std::free(entry);
+     return CFI_ERROR_MEM_ALLOCATION;
+   }
++  entry->next = owned;
++  entry->owner = descriptor;
++  entry->base = p;
++  entry->length = elem_len;
++  entry->rank = descriptor->rank;
++  entry->attribute = descriptor->attribute;
++  entry->type = descriptor->type;
++  for (std::size_t j{0}; j < rank; ++j) {
++    entry->dimensions[j] = descriptor->dim[j] = dims[j];
++  }
++  owned = entry;
+   descriptor->base_addr = p;
+   descriptor->elem_len = elem_len;
+   return CFI_SUCCESS;
+@@ -92,17 +137,30 @@
+   if (descriptor->version != CFI_VERSION) {
+     return CFI_INVALID_DESCRIPTOR;
+   }
+-  if (descriptor->attribute == CFI_attribute_pointer) {
+-    if (!runtime::ValidatePointerPayload(*descriptor)) {
++  if (!descriptor->base_addr) {
++    return CFI_ERROR_BASE_ADDR_NULL;
++  }
++  auto **link{&owned};
++  while (*link && (*link)->owner != descriptor) {
++    link = &(*link)->next;
++  }
++  auto *entry{*link};
++  if (!entry || entry->base != descriptor->base_addr ||
++      entry->rank != descriptor->rank || entry->type != descriptor->type ||
++      entry->length != descriptor->elem_len || entry->attribute != descriptor->attribute) {
++    return CFI_INVALID_DESCRIPTOR;
++  }
++  for (std::size_t j{0}; j < entry->rank; ++j) {
++    const auto &x{entry->dimensions[j]}, &y{descriptor->dim[j]};
++    if (x.lower_bound != y.lower_bound || x.extent != y.extent || x.sm != y.sm) {
+       return CFI_INVALID_DESCRIPTOR;
+     }
+-  } else if (descriptor->attribute != CFI_attribute_allocatable) {
+-    // Non-interoperable object
+-    return CFI_INVALID_DESCRIPTOR;
+   }
+-  if (!descriptor->base_addr) {
+-    return CFI_ERROR_BASE_ADDR_NULL;
++  if (!runtime::ValidatePointerPayload(*descriptor)) {
++    return CFI_INVALID_DESCRIPTOR;
+   }
++  *link = entry->next;
++  std::free(entry);
+   std::free(descriptor->base_addr);
+   descriptor->base_addr = nullptr;
+   return CFI_SUCCESS;

@@ -78,3 +78,31 @@ double masked(int mismatch) {
  if (CFI_establish(mask, keep, CFI_attribute_other, CFI_type_Bool, 0, 2, shape)) return -2;
  return masked_sum(source, mask);
 }
+
+// Exercise both ownership attributes through the same CFI/Fortran boundary.
+int owned(int mode) {
+ CFI_CDESC_T(2) a = {0}, alias = {0};
+ CFI_cdesc_t *owner = (CFI_cdesc_t *)&a;
+ CFI_index_t lo[] = {-2,1}, hi[] = {-1,2};
+ int attr = mode == 4 ? CFI_attribute_pointer : CFI_attribute_allocatable;
+ if (CFI_establish(owner, 0, attr, CFI_type_double, 0, 2, 0)) return -1;
+ if (mode == 1) hi[0] = __PTRDIFF_MAX__;
+ if (mode == 2) hi[1] = __PTRDIFF_MAX__ / 8;
+ if (mode == 3) hi[1] = 1 << 21;
+ int status = CFI_allocate(owner, lo, hi, 0);
+ if (status) return owner->base_addr ? -2 : -status;
+ if (mode && mode != 4) return -3;
+ if (!owner->base_addr || owner->dim[0].lower_bound != -2 || owner->dim[1].sm != 16 ||
+     CFI_allocate(owner, lo, hi, 0) != CFI_ERROR_BASE_ADDR_NOT_NULL) return -4;
+ double *values = owner->base_addr;
+ for (int i=0; i<4; ++i) values[i] = i + 1;
+ alias = a;
+ if (CFI_deallocate((CFI_cdesc_t *)&alias) != CFI_INVALID_DESCRIPTOR) return -5;
+ owner->dim[1].extent = __PTRDIFF_MAX__;
+ if (CFI_deallocate(owner) != CFI_INVALID_DESCRIPTOR) return -6;
+ owner->dim[1].extent = 2;
+ double total = runtime_matrix(owner);
+ if (CFI_deallocate(owner) || owner->base_addr ||
+     CFI_deallocate(owner) != CFI_ERROR_BASE_ADDR_NULL) return -7;
+ return (int)total;
+}

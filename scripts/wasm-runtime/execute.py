@@ -39,10 +39,15 @@ for width in (32, 64):
         raise RuntimeError("nonconforming mask accepted")
     s, f = instantiate(f"mixed{width}.wasm", width)
     require(f["masked"](s, 0) == 5)
+    require([f["owned"](s, n) for n in (0, 1, 2, 3, 4, 0)] == [13, -17, -17, -19, 13, 13])
+    pages = f["memory"].size(s)
+    for n in range(32):
+        require(f["owned"](s, n % 2 * 4) == 13)
+    require(f["memory"].size(s) == pages)
     high = 1 << (width - 2)
     require(f["pass"](s, high) == high + width // 8)
     require(all(f["powcheck"](s, n) == 1 for n in (0, -1, 3)))
-    print(f"wasm{width} C/Fortran callbacks, descriptor sections, reductions, size, rotation and runtime powers passed")
+    print(f"wasm{width} C/Fortran callbacks, descriptor allocation, refusal, release, sections, reductions, size, rotation and runtime powers passed")
 
 s, f = instantiate("containers64.wasm", 64)
 for i in range(2):

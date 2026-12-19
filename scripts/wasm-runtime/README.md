@@ -25,7 +25,17 @@ negative-stride C-created descriptors. The profile links the upstream
 total reductions, descriptor traversal and conformability checks.
 A mismatched logical mask traps. Discard that instance and its memory.
 Runtime fatal diagnostics trap without importing stderr or host services. The target modules include __fortran_type_info.
-CFI allocation and deallocation remain unavailable.
+
+CFI_allocate and CFI_deallocate support trusted in-module, single-threaded
+owners. Link libflang_rt.a before libc.a. Keep the original allocatable or
+pointer descriptor alive and unmodified until release. Its address, shape,
+type, stride, base, element length and upstream payload footer must match.
+The profile refuses allocation over an existing base, copied or changed
+descriptors at release, extent overflow and double release. Release each
+owner before reusing its descriptor. This restriction excludes general
+pointer reassociation and deallocation through aliases. The module owns
+the allocation list and all linear memory. Never accept guest addresses
+or use these checks as an isolation boundary.
 No general derived-type, formatted I/O or complete
 Fortran runtime support is claimed. Use strict wasm-ld diagnostics.
 The memory64 compiler-rt copy replaces the comparison member to return

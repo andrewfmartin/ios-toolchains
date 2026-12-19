@@ -107,8 +107,8 @@ for b in 32 64; do
     clang++ --target="$triple" --sysroot="$sys" -O2 -fno-exceptions -fno-rtti -ffunction-sections \
         -std=c++20 -Illvm-src/flang/include -c llvm-src/flang-rt/lib/runtime/complex-powi.cpp -o power-rt.o
     runtime=llvm-src/flang-rt/lib/runtime
-    # Keep only the upstream non-owning descriptor operations. Allocation
-    # needs the full runtime's payload validator and diagnostic machinery.
+    # Keep borrowed-only links independent of malloc and free. Build the
+    # owning pair separately with the upstream pointer and allocator code.
     sed '/^RT_API_ATTRS int CFI_allocate(/,/^RT_API_ATTRS int CFI_establish(/{ /^RT_API_ATTRS int CFI_establish(/!d; }' \
         "$runtime/ISO_Fortran_binding.cpp" > descriptors.cpp
     clang++ --target="$triple" --sysroot="$sys" -O2 -fno-exceptions -fno-rtti -ffunction-sections \
@@ -135,6 +135,17 @@ for b in 32 64; do
     clang --target="$triple" -O2 -c selected.bc -o selected.o
     llvm-nm -u selected.o > undefined.txt
     if grep -Ev ' U __(stack_pointer|indirect_function_table)$' undefined.txt; then exit 1; fi
-    llvm-ar rcs "$lib/libflang_rt.a" power-rt.o binding.o selected.o
+    for x in ISO_Fortran_binding allocator-registry pointer; do
+        clang++ --target="$triple" --sysroot="$sys" -fno-exceptions -fno-rtti -ffunction-sections \
+            -std=c++20 -Illvm-src/flang/include -Illvm-src/flang-rt/include -I"$runtime" \
+            -O0 -Xclang -disable-O0-optnone -emit-llvm -c "$runtime/$x.cpp" -o "$x.bc"
+    done
+    llvm-link ISO_Fortran_binding.bc allocator-registry.bc pointer.bc -o alloc.bc
+    opt -passes='internalize,globaldce,default<O2>,globaldce' -internalize-public-api-list=CFI_allocate,CFI_deallocate \
+        alloc.bc -o allocation.bc
+    clang --target="$triple" -O2 -c allocation.bc -o allocation.o
+    llvm-nm -u allocation.o > undefined.txt
+    if grep -Ev ' U (__stack_pointer|__indirect_function_table|malloc|free)$' undefined.txt; then exit 1; fi
+    llvm-ar rcs "$lib/libflang_rt.a" power-rt.o binding.o selected.o allocation.o
 done
 source "$here/accept.sh"

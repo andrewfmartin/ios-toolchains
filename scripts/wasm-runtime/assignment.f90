@@ -9,3 +9,24 @@ subroutine assign_section(source, destination) bind(c)
   destination = work
   deallocate(work)
 end subroutine
+integer function reserve_matrix(n) bind(c)
+  use, intrinsic :: iso_c_binding
+  integer(c_int64_t), value :: n
+  integer(c_int) :: status
+  real(c_double), allocatable :: work(:,:)
+  reserve_matrix = -103
+  if (n < 0) return
+  allocate(work(-2:n-3,2:3),stat=status)
+  if (status /= 0) then
+    reserve_matrix = -status
+    if (allocated(work)) reserve_matrix = -100
+    return
+  end if
+  reserve_matrix = -101
+  if (size(work,kind=c_int64_t) /= n*2) return
+  if (n > 1024) return
+  work(:,:) = 3.0_c_double
+  reserve_matrix = int(sum(work))
+  deallocate(work,stat=status)
+  if (status /= 0 .or. allocated(work)) reserve_matrix = -102
+end function

@@ -147,18 +147,18 @@ for b in 32 64; do
     llvm-nm -u allocation.o > undefined.txt
     if grep -Ev ' U (__stack_pointer|__indirect_function_table|malloc|free)$' undefined.txt; then exit 1; fi
     # Keep upstream assignment's work queue, overlap handling and shape checks.
-    for x in assign copy derived type-info work-queue stat memory; do
+    for x in assign copy derived type-info work-queue stat memory allocatable; do
         clang++ --target="$triple" --sysroot="$sys" -fno-exceptions -fno-rtti -ffunction-sections \
             -std=c++20 -Illvm-src/flang/include -Illvm-src/flang-rt/include -I"$runtime" \
             -O0 -Xclang -disable-O0-optnone -emit-llvm -c "$runtime/$x.cpp" -o "$x.bc"
     done
     llvm-link assign.bc copy.bc derived.bc type-info.bc work-queue.bc stat.bc memory.bc \
-        descriptor.bc tools.bc type-code.bc allocator-registry.bc -o assignment.bc
-    opt -passes='internalize,globaldce,default<O2>,globaldce' -internalize-public-api-list=_FortranAAssign \
+        descriptor.bc tools.bc type-code.bc allocator-registry.bc allocatable.bc -o assignment.bc
+    opt -passes='internalize,globaldce,default<O2>,globaldce' -internalize-public-api-list=_FortranAAssign,_FortranAAllocatableSetBounds,_FortranAAllocatableAllocate,_FortranAAllocatableDeallocate \
         assignment.bc -o assign-selected.bc
     clang --target="$triple" -O2 -c assign-selected.bc -o assign-selected.o
     llvm-nm -u assign-selected.o > undefined.txt
-    if grep -Ev ' U (__stack_pointer|__indirect_function_table|malloc|free|memcpy|memmove|memset)$' undefined.txt; then exit 1; fi
+    if grep -Ev ' U (__stack_pointer|__indirect_function_table|malloc|free|memcpy|memmove|memset|strlen)$' undefined.txt; then exit 1; fi
     llvm-ar rcs "$lib/libflang_rt.a" power-rt.o binding.o selected.o allocation.o assign-selected.o
 done
 source "$here/accept.sh"

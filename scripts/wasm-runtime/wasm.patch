@@ -345,3 +345,39 @@
 +    __builtin_trap();
    return bytes;
  }
+--- a/flang/include/flang/Runtime/allocatable.h
++++ b/flang/include/flang/Runtime/allocatable.h
+@@ -67 +67 @@
+-    Descriptor &, int zeroBasedDim, SubscriptValue lower, SubscriptValue upper);
++    Descriptor &, int zeroBasedDim, std::int64_t lower, std::int64_t upper);
+--- a/flang-rt/lib/runtime/allocatable.cpp
++++ b/flang-rt/lib/runtime/allocatable.cpp
+@@ -111,4 +111,11 @@
+ void RTDEF(AllocatableSetBounds)(Descriptor &descriptor, int zeroBasedDim,
+-    SubscriptValue lower, SubscriptValue upper) {
+-  INTERNAL_CHECK(zeroBasedDim >= 0 && zeroBasedDim < descriptor.rank());
++    std::int64_t lower, std::int64_t upper) {
++  // Flang passes i64 bounds on both targets. Check before narrowing
++  // to wasm32 descriptor fields or evaluating signed extent arithmetic.
++  if (zeroBasedDim < 0 || zeroBasedDim >= descriptor.rank() ||
++      lower < -__PTRDIFF_MAX__ - 1 || lower > __PTRDIFF_MAX__ ||
++      upper < -__PTRDIFF_MAX__ - 1 || upper > __PTRDIFF_MAX__ ||
++      (upper >= lower && static_cast<std::uint64_t>(upper) -
++              static_cast<std::uint64_t>(lower) >= __PTRDIFF_MAX__))
++    __builtin_trap();
+   if (descriptor.IsAllocatable() && !descriptor.IsAllocated()) {
+--- a/flang-rt/lib/runtime/descriptor.cpp
++++ b/flang-rt/lib/runtime/descriptor.cpp
+@@ -174,3 +174,11 @@
+   }
+-  std::size_t byteSize{Elements() * elementBytes};
++  // Bound intermediate strides as well as the final allocation.
++  std::size_t byteSize{elementBytes};
++  if (byteSize > __PTRDIFF_MAX__) return CFI_ERROR_MEM_ALLOCATION;
++  for (int j{0}; j < rank(); ++j) {
++    auto extent{GetDimension(j).Extent()};
++    if (extent < 0 || (extent && byteSize > __PTRDIFF_MAX__ / extent))
++      return CFI_ERROR_MEM_ALLOCATION;
++    byteSize *= static_cast<std::size_t>(extent);
++  }
+   AllocFct alloc{allocatorRegistry.GetAllocator(MapAllocIdx())};

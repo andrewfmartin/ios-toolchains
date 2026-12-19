@@ -56,3 +56,9 @@ resizes it from an overlapping section and writes a strided destination.
 A nonconforming destination must trap. Discard the instance on failure.
 Compiler-local allocatables use Flang's own allocation lifetime. They are
 not CFI_allocate handles and cannot be released through the C owner list.
+
+Explicit intrinsic allocation uses Flang's i64 bounds ABI on both widths.
+Bounds that cannot fit the target descriptor trap before conversion.
+An unrepresentable byte stride or exhausted store returns allocation status
+19 with STAT present. The check includes zero extent, successful deallocation,
+a product that would wrap size_t and reuse after refusal.

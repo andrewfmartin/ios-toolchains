@@ -54,10 +54,26 @@ for width in (32, 64):
         require(f["assignment"](s, 0) == 1)
         require(f["owned"](s, n % 2 * 4) == 13)
     require(f["memory"].size(s) == pages)
+    # A 16 MiB store must reject 64 MiB through STAT, and an extent
+    # product that would wrap size_t must never become a tiny allocation.
+    reserve = f["reserve_matrix"]
+    require([reserve(s, n) for n in (-1, 0, 512, 1 << 22, 1 << (width-4), 1)] ==
+            [-103, 0, 3072, -19, -19, 6])
+    if width == 32:
+        try:
+            reserve(s, 1 << 32)
+        except w.Trap as exc:
+            require(exc.trap_code == w.TrapCode.UNREACHABLE)
+        else:
+            raise RuntimeError("out of range bound truncated")
+        s, f = instantiate("mixed32.wasm", width)
+        require(f["reserve_matrix"](s, 1) == 6)
+    else:
+        require(reserve(s, 1 << 32) == -19)
     high = 1 << (width - 2)
     require(f["pass"](s, high) == high + width // 8)
     require(all(f["powcheck"](s, n) == 1 for n in (0, -1, 3)))
-    print(f"wasm{width} C/Fortran callbacks, allocatable assignment, descriptor allocation, refusal, release, sections, reductions, size, rotation and runtime powers passed")
+    print(f"wasm{width} C/Fortran callbacks, explicit STAT allocation, allocatable assignment, descriptor allocation, refusal, release, sections, reductions, size, rotation and runtime powers passed")
 
 s, f = instantiate("containers64.wasm", 64)
 for i in range(2):

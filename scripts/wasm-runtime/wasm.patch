@@ -185,3 +185,19 @@
    }
    EstablishDescriptor(
        descriptor, base_addr, attribute, type, elem_len, rank, extents);
+--- a/flang-rt/include/flang-rt/runtime/terminator.h
++++ b/flang-rt/include/flang-rt/runtime/terminator.h
+@@ -59,7 +59 @@
+-#if !defined(RT_DEVICE_COMPILATION)
+-    // Invoke handler set up by the test harness.
+-    InvokeCrashHandler(message, args...);
+-#endif
+-    CrashHeader();
+-    PrintCrashArgs(message, args...);
+-    CrashFooter();
++    __builtin_trap();
+@@ -90,2 +84,2 @@
+-      const char *predicate, const char *file, int line) const;
+-  [[noreturn]] RT_API_ATTRS void CheckFailed(const char *predicate) const;
++      const char *predicate, const char *file, int line) const { __builtin_trap(); }
++  [[noreturn]] RT_API_ATTRS void CheckFailed(const char *predicate) const { __builtin_trap(); }

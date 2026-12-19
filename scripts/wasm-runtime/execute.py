@@ -30,6 +30,15 @@ for width in (32, 64):
     require([f["check"](s, n) for n in (-1, 0, 3, 4)] == [-1, 0, 42, -1])
     require([f["section"](s, n) for n in (0, 1, 0)] == [42, -20, 42])
     require([f["reduction"](s, n) for n in (0, 1, 2, 0)] == [38, -17, -17, 38])
+    require(f["masked"](s, 0) == 5)
+    try:
+        f["masked"](s, 1)
+    except w.Trap as exc:
+        require(exc.trap_code == w.TrapCode.UNREACHABLE)
+    else:
+        raise RuntimeError("nonconforming mask accepted")
+    s, f = instantiate(f"mixed{width}.wasm", width)
+    require(f["masked"](s, 0) == 5)
     high = 1 << (width - 2)
     require(f["pass"](s, high) == high + width // 8)
     require(all(f["powcheck"](s, n) == 1 for n in (0, -1, 3)))

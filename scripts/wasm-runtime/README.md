@@ -19,9 +19,12 @@ libflang_rt.a includes the upstream non-owning CFI address, contiguity,
 section, part selection and pointer routines. The execution check covers
 address, contiguity, reversed sections and out-of-bounds rejection.
 CFI_establish uses target-sized intrinsic kinds and rejects invalid and
-overflowing extents before touching a descriptor. The optimized reduction
-path runs SUM, MINVAL and MAXVAL over contiguous and negative-stride
-C-created descriptors. The target modules include __fortran_type_info.
+overflowing extents before touching a descriptor. Optimized lowering and unoptimized Flang runtime calls
+agree for double precision SUM, MINVAL and MAXVAL over contiguous and
+negative-stride C-created descriptors. The profile links the upstream
+total reductions, descriptor traversal and conformability checks.
+A mismatched logical mask traps. Discard that instance and its memory.
+Runtime fatal diagnostics trap without importing stderr or host services. The target modules include __fortran_type_info.
 CFI allocation and deallocation remain unavailable.
 No general derived-type, formatted I/O or complete
 Fortran runtime support is claimed. Use strict wasm-ld diagnostics.

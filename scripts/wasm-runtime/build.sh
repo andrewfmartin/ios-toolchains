@@ -121,6 +121,20 @@ for b in 32 64; do
     llvm-nm -u binding.o > undefined.txt
     if grep -Ev ' U __(stack_pointer|indirect_function_table)$' undefined.txt; then exit 1; fi
     cp llvm-src/flang/include/flang/ISO_Fortran_binding.h "$out/sysroot/include/wasm$b-wasi/"
-    llvm-ar rcs "$lib/libflang_rt.a" power-rt.o binding.o
+    # Keep the upstream descriptor traversal and mask checks, but drop all
+    # unrelated entry points before code generation (including I/O paths).
+    for x in sum extrema descriptor tools type-code; do
+        clang++ --target="$triple" --sysroot="$sys" -fno-exceptions -fno-rtti -ffunction-sections \
+            -std=c++20 -Illvm-src/flang/include -Illvm-src/flang-rt/include -I"$runtime" \
+            -O0 -Xclang -disable-O0-optnone -emit-llvm -c "$runtime/$x.cpp" -o "$x.bc"
+    done
+    llvm-link sum.bc extrema.bc descriptor.bc tools.bc type-code.bc -o reductions.bc
+    opt -passes='internalize,globaldce,default<O2>,globaldce' \
+        -internalize-public-api-list=_FortranASumReal8,_FortranAMinvalReal8,_FortranAMaxvalReal8 \
+        reductions.bc -o selected.bc
+    clang --target="$triple" -O2 -c selected.bc -o selected.o
+    llvm-nm -u selected.o > undefined.txt
+    if grep -Ev ' U __(stack_pointer|indirect_function_table)$' undefined.txt; then exit 1; fi
+    llvm-ar rcs "$lib/libflang_rt.a" power-rt.o binding.o selected.o
 done
 source "$here/accept.sh"

@@ -45,6 +45,7 @@ int descend(const CFI_cdesc_t *src, int invalid) {
  return value;
 }
 
+extern double runtime_matrix(const CFI_cdesc_t *);
 extern double reduce_matrix(const CFI_cdesc_t *);
 int reduction(int invalid) {
  double x[12];
@@ -56,10 +57,24 @@ int reduction(int invalid) {
  if (invalid == 2) shape[0] = -1;
  int status = CFI_establish(source, x, CFI_attribute_other, CFI_type_double, 0, 2, shape);
  if (status) return source->base_addr ? -1 : -status;
- if (invalid || source->elem_len != sizeof(double) || reduce_matrix(source) != 89) return -2;
+ if (invalid || source->elem_len != sizeof(double) || reduce_matrix(source) != 89 || runtime_matrix(source) != 89) return -2;
  if (CFI_establish(view, 0, CFI_attribute_pointer, CFI_type_double, 0, 2, 0)) return -3;
  if (CFI_section(view, source, lo, hi, step) || CFI_is_contiguous(view)) return -4;
  // First dimension runs backwards, second skips the middle column.
  // [4,2,12,10] -> 28 + 12 - 2
+ if (runtime_matrix(view) != reduce_matrix(view)) return -5;
  return (int)reduce_matrix(view);
+}
+
+extern double masked_sum(const CFI_cdesc_t *, const CFI_cdesc_t *);
+double masked(int mismatch) {
+ double x[] = {1,2,3,4};
+ _Bool keep[] = {1,0,0,1};
+ CFI_CDESC_T(2) a = {0}, b = {0};
+ CFI_cdesc_t *source = (CFI_cdesc_t *)&a, *mask = (CFI_cdesc_t *)&b;
+ CFI_index_t shape[] = {2,2};
+ if (CFI_establish(source, x, CFI_attribute_other, CFI_type_double, 0, 2, shape)) return -1;
+ if (mismatch) shape[1] = 1;
+ if (CFI_establish(mask, keep, CFI_attribute_other, CFI_type_Bool, 0, 2, shape)) return -2;
+ return masked_sum(source, mask);
 }

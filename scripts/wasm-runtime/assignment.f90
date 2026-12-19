@@ -30,3 +30,10 @@ integer function reserve_matrix(n) bind(c)
   deallocate(work,stat=status)
   if (status /= 0 .or. allocated(work)) reserve_matrix = -102
 end function
+
+subroutine multiply_matrix(a,b,c) bind(c)
+  use, intrinsic :: iso_c_binding
+  real(c_double), intent(in) :: a(:,:), b(:,:)
+  real(c_double), intent(out) :: c(:,:)
+  c(:,:) = matmul(a,b)
+end subroutine

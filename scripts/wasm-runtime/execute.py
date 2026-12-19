@@ -70,10 +70,19 @@ for width in (32, 64):
         require(f["reserve_matrix"](s, 1) == 6)
     else:
         require(reserve(s, 1 << 32) == -19)
+    require(f["product"](s, 0) == 1)
+    try:
+        f["product"](s, 1)
+    except w.Trap as exc:
+        require(exc.trap_code == w.TrapCode.UNREACHABLE)
+    else:
+        raise RuntimeError("nonconforming matrix dimensions accepted")
+    s, f = instantiate(f"mixed{width}.wasm", width)
+    require(f["product"](s, 0) == 1)
     high = 1 << (width - 2)
     require(f["pass"](s, high) == high + width // 8)
     require(all(f["powcheck"](s, n) == 1 for n in (0, -1, 3)))
-    print(f"wasm{width} C/Fortran callbacks, explicit STAT allocation, allocatable assignment, descriptor allocation, refusal, release, sections, reductions, size, rotation and runtime powers passed")
+    print(f"wasm{width} C/Fortran callbacks, explicit STAT allocation, allocatable assignment, descriptor allocation, refusal, release, sections, matmul, reductions, size, rotation and runtime powers passed")
 
 s, f = instantiate("containers64.wasm", 64)
 for i in range(2):

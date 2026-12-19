@@ -62,3 +62,8 @@ Bounds that cannot fit the target descriptor trap before conversion.
 An unrepresentable byte stride or exhausted store returns allocation status
 19 with STAT present. The check includes zero extent, successful deallocation,
 a product that would wrap size_t and reuse after refusal.
+
+The real64 MATMUL entry point uses the upstream runtime. A 2x3 by 3x2
+product must return all four column-major values. A nonconforming inner
+dimension traps at the raw intrinsic boundary. Discard the instance on
+failure, including fatal temporary allocation failure.

@@ -49,3 +49,10 @@ handler's stdio dependencies on wasm32, link traps.o before libc++.
 A fatal allocation failure traps and requires a new instance.
 The host execution check uses Wasmtime with fuel and memory limits and no imports.
 This is a cross-compilation profile only. No mobile engine is supplied.
+
+The selected assignment entry point handles intrinsic real64 allocatable
+assignment. The execution check copies a CFI source, reverses it in place,
+resizes it from an overlapping section and writes a strided destination.
+A nonconforming destination must trap. Discard the instance on failure.
+Compiler-local allocatables use Flang's own allocation lifetime. They are
+not CFI_allocate handles and cannot be released through the C owner list.

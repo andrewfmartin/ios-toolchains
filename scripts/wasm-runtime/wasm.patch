@@ -335,3 +335,13 @@
    std::free(descriptor->base_addr);
    descriptor->base_addr = nullptr;
    return CFI_SUCCESS;
+--- a/flang-rt/lib/runtime/descriptor.cpp
++++ b/flang-rt/lib/runtime/descriptor.cpp
+@@ -157,5 +157,6 @@
+   std::size_t bytes{ sizeof *this - sizeof(Dimension) + raw_.rank * sizeof(Dimension) +
+       (addendum ? addendum->SizeInBytes() : 0)};
+-  assert (bytes <= MaxDescriptorSizeInBytes(raw_.rank,addendum) && "Descriptor must fit compiler-allocated space");
++  if (bytes > MaxDescriptorSizeInBytes(raw_.rank, addendum))
++    __builtin_trap();
+   return bytes;
+ }

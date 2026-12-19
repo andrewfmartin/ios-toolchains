@@ -23,14 +23,17 @@ for b in 32 64; do
     sed 's/reduce_matrix/runtime_matrix/' "$here/reduction.f90" >> runtime.f90
     echo '#line 1 "/profile/masked.f90"' >> runtime.f90
     cat "$here/masked.f90" >> runtime.f90
+    echo '#line 1 "/profile/assignment.f90"' >> runtime.f90
+    cat "$here/assignment.f90" >> runtime.f90
     "${fc[@]}" -O0 -cpp -emit-llvm runtime.f90 -o "runtime$b.ll"
+    grep -E "call .*@_FortranAAssign\(" "runtime$b.ll"
     for op in Sum Minval Maxval; do
         grep -E "call .*@_FortranA${op}Real8\(" "runtime$b.ll"
     done
     clang --target="$triple" -c "runtime$b.ll" -o "runtime$b.o"
     clang --target="$triple" -c "mixed$b.ll" -o "mixed$b.o"
     clang --target="$triple" -O2 --sysroot="$out/sysroot" -c "$here/bridge.c" -o "bridge$b.o"
-    link=(wasm-ld -mwasm$b --fatal-warnings --no-entry --export=check --export=pass --export=powcheck --export=section --export=reduction --export=masked --export=owned
+    link=(wasm-ld -mwasm$b --fatal-warnings --no-entry --export=check --export=pass --export=powcheck --export=section --export=reduction --export=masked --export=owned --export=assignment
           "bridge$b.o" "mixed$b.o" "reduction$b.o" "runtime$b.o" "$lib/libflang_rt.a" "$lib/libc.a")
     if [[ $b == 64 ]]; then
         reject 'signature mismatch: __.*tf2' "${link[@]}" "$LLVM/lib/clang/22/lib/wasi/libclang_rt.builtins-wasm64.a" -o invalid.wasm

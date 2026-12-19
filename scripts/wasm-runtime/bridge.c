@@ -106,3 +106,17 @@ int owned(int mode) {
      CFI_deallocate(owner) != CFI_ERROR_BASE_ADDR_NULL) return -7;
  return (int)total;
 }
+
+extern void assign_section(const CFI_cdesc_t *, CFI_cdesc_t *);
+int assignment(int invalid) {
+ double x[] = {1,2,3,4}, y[] = {-1,-1,-1,-1,-1,-1};
+ CFI_CDESC_T(1) a = {0}, b = {0};
+ CFI_cdesc_t *src = (CFI_cdesc_t *)&a, *dst = (CFI_cdesc_t *)&b;
+ CFI_index_t n = 4, m = invalid ? 2 : 3;
+ if (CFI_establish(src, x, CFI_attribute_other, CFI_type_double, 0, 1, &n) ||
+     CFI_establish(dst, y, CFI_attribute_other, CFI_type_double, 0, 1, &m)) return -1;
+ dst->dim[0].sm *= 2;
+ assign_section(src, dst);
+ if (y[1]!=-1 || y[3]!=-1 || y[5]!=-1) return -2;
+ return y[0]==3 && y[2]==2 && y[4]==1;
+}

@@ -101,6 +101,12 @@ decimal library and scalar TRANSFER are linked without host I/O. Floating
 exception flags and nondefault rounding modes are outside the profile.
 
 Link libflang_records.a before libflang_rt.a for the BIND(C) entry points.
-The action retains both target archives, CFI headers, package pins and
-licenses alongside the six runnable modules. Reconstruct the remaining
-sysroot inputs with build.sh before linking a new consumer.
+The workflow retains the Linux driver, intrinsic modules, both target
+sysroots, package pins, licenses and all six runnable modules. Authenticate
+the artifact against the expected producer revision and archive digest
+before extraction. In a fresh directory run
+`bash scripts/wasm-runtime/check-profile.sh /extracted/profile` to check
+the complete inventory and local package pins. Restore execute permission
+on bin/flang after ZIP extraction. The driver still requires the pinned
+Linux shared libraries, Clang and wasm-ld. Use the extracted sysroot via
+--sysroot and select lib/wasm32-wasi or lib/wasm64-wasi explicitly.

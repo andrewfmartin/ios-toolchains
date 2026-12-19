@@ -97,6 +97,7 @@ for b in 32 64; do
         cp -RL "$sys/include/wasm32-wasi" "$out/sysroot/include/"
         cp -L "$sys/lib/wasm32-wasi"/{libc,libc++,libc++abi}.a "$lib/"
         cp "$sys/share/doc/wasi-libc/copyright" "$out/sysroot/licenses/wasi-libc.txt"
+        cp "$sys/share/doc/flang-22/copyright" "$out/sysroot/licenses/llvm-debian.txt"
         sed -i 's/integer(kind=int64), private :: __address/integer(kind=4), private :: __address/g' modules32/module/__fortran_builtins.f90
         sed -i 's/c_long = c_int64_t/c_long = c_int32_t/' modules32/module/iso_c_binding.f90
         cp "$LLVM/lib/clang/22/lib/wasi/libclang_rt.builtins-wasm32.a" "$lib/"

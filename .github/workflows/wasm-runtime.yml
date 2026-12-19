@@ -15,10 +15,16 @@ jobs:
         with:
           persist-credentials: false
       - run: bash scripts/wasm-runtime/build.sh "$RUNNER_TEMP/profile"
+      - name: Stage verified modules and manifest under one artifact root
+        run: |
+          mkdir results
+          cp "$RUNNER_TEMP/profile/SHA256SUMS" results/
+          cp -R "$RUNNER_TEMP/profile/modules" results/
+          cd results
+          grep '  modules/.*\.wasm$' SHA256SUMS | sha256sum -c -
+          test "$(find modules -type f | wc -l)" -eq 3
       - uses: actions/upload-artifact@v4
         with:
           name: wasm-target-results
-          path: |
-            ${{ runner.temp }}/profile/SHA256SUMS
-            ${{ runner.temp }}/profile/modules
+          path: results/
           if-no-files-found: error

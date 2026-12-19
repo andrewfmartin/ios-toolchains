@@ -1,0 +1,24 @@
+name: LLVM WASI dual width runtime
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    container: debian:trixie-slim
+    timeout-minutes: 35
+    steps:
+      - run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git g++ patch xz-utils python3 libedit2 libzstd1 libxml2 libffi8 zlib1g libtinfo6 libz3-4 libquadmath0
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash scripts/wasm-runtime/build.sh "$RUNNER_TEMP/profile"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wasm-target-results
+          path: |
+            ${{ runner.temp }}/profile/SHA256SUMS
+            ${{ runner.temp }}/profile/modules
+          if-no-files-found: error

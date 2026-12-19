@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# Debian trixie amd64. Use a new output directory outside the checkout.
+set -euo pipefail
+umask 077
+here=$(cd "$(dirname "$0")" && pwd)
+mkdir "${1:?provide a fresh output directory}"
+out=$(cd "$1" && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cache=${2:-"$work"}
+while read -r digest url; do
+    file="$cache/${url##*/}"
+    if [[ $# == 1 ]]; then
+        curl --proto '=https' --max-time 240 -fsSL "$url" -o "$file"
+    fi
+    echo "$digest  $file" | sha256sum -c --status -
+    case "$file" in
+        *.deb) dpkg-deb -x "$file" "$work" ;;
+        *.whl) python3 -m zipfile -e "$file" "$work/python" ;;
+        */llvm-project-*.tar.xz)
+            mkdir "$work/llvm-src"
+            tar xf "$file" -C "$work/llvm-src" --strip-components=1 --wildcards \
+                '*/libcxx/src/*' '*/libcxxabi/src/*' '*/libcxxabi/include/*' \
+                '*/libcxx/LICENSE.TXT' '*/libcxxabi/LICENSE.TXT' '*/flang/LICENSE.TXT' \
+                '*/flang/lib/Optimizer/CodeGen/TypeConverter.cpp' '*/flang/lib/Frontend/CompilerInvocation.cpp' \
+                '*/flang/module/*' '*/flang/include/flang/*' '*/flang-rt/lib/runtime/complex-powi.cpp' \
+                '*/compiler-rt/lib/builtins/*' '*/compiler-rt/LICENSE.TXT' \
+                '*/flang/tools/flang-driver/*' '*/flang/lib/Optimizer/CodeGen/Target.cpp'
+            ;;
+        */wasi-libc_*.tar.xz)
+            mkdir "$work/wasi"
+            tar xf "$file" -C "$work/wasi" --strip-components=1 ;;
+        *) exit 1 ;;
+    esac
+done < "$here/packages.sha256"
+export LLVM="$work/usr/lib/llvm-22" PYTHONPATH="$work/python"
+export PATH="$LLVM/bin:/usr/bin:/bin" LD_LIBRARY_PATH="$LLVM/lib:$work/usr/lib/x86_64-linux-gnu"
+cd "$work/wasi"
+SYSROOT_INC="$PWD/sysroot/include/wasm64-wasi" TARGET_TRIPLE=wasm64-wasi bash scripts/install-include-headers.sh > ../headers.log
+python3 "$here/prepare.py"
+# Header-only reuse. Never copy a wasm32 object or runtime archive.
+inc="$PWD/sysroot/include/wasm64-wasi"
+lib="$PWD/sysroot/lib/wasm64-wasi"
+mkdir -p "$inc/c++" "$lib" sysroot/licenses
+cp -R "$LLVM/include/wasm32-wasi/c++/v1" "$inc/c++/"
+cp LICENSE* libc-top-half/musl/COPYRIGHT sysroot/licenses/
+for component in compiler-rt flang libcxx libcxxabi; do
+    cp "../llvm-src/$component/LICENSE.TXT" "sysroot/licenses/$component.txt"
+done
+flags=(--target=wasm64-unknown-wasi --sysroot="$PWD/sysroot" -O2 -Wno-deprecated
+       -ffunction-sections -fdata-sections -ffile-prefix-map="$work"=.)
+for src in dlmalloc/src/dlmalloc.c libc-bottom-half/sources/{errno,__errno_location,sbrk,abort}.c \
+           cloud-errno.c libc-top-half/musl/src/string/{memcpy,memset,memmove,memcmp,strlen}.c; do
+    clang "${flags[@]}" -D_GNU_SOURCE -fno-builtin -DBULK_MEMORY_THRESHOLD=32 \
+        -Dmalloc_getpagesize=65536 -c "$src" -o "$(basename "$src").o"
+done
+for src in ../llvm-src/libcxx/src/{new_handler,new_helpers,string}.cpp \
+           ../llvm-src/libcxxabi/src/stdlib_new_delete.cpp "$here/traps.cpp"; do
+    clang++ "${flags[@]}" -std=c++20 -fno-exceptions -fno-rtti -I../llvm-src/libcxx/src \
+        -I../llvm-src/libcxxabi/include -I../llvm-src/libcxxabi/src \
+        -D_LIBCPP_BUILDING_LIBRARY -D_LIBCXXABI_BUILDING_LIBRARY -c "$src" -o "$(basename "$src").o"
+done
+llvm-ar rcs "$lib/libc.a" *.c.o
+llvm-ar rcs "$lib/libc++.a" string.cpp.o new_handler.cpp.o new_helpers.cpp.o traps.cpp.o
+llvm-ar rcs "$lib/libc++abi.a" stdlib_new_delete.cpp.o
+cp "$LLVM/lib/clang/22/lib/wasi/libclang_rt.builtins-wasm64.a" "$lib/"
+cp "$here/packages.sha256" sysroot/
+mv sysroot "$out/"
+cd "$work"
+patch -d llvm-src -p1 --fuzz=0 < "$here/wasm.patch"
+mkdir -p host-config/flang/Config "$out/bin" "$out/modules"
+echo '#define FLANG_DEFAULT_LINKER "lld"' > host-config/flang/Config/config.h
+printf '%s\n' llvm-src/flang/tools/flang-driver/{driver,fc1_main}.cpp \
+    llvm-src/flang/lib/Optimizer/CodeGen/{Target,TypeConverter}.cpp \
+    llvm-src/flang/lib/Frontend/CompilerInvocation.cpp |
+    xargs -P2 -n1 bash -ec 'clang++ -std=c++17 -Ihost-config -DNDEBUG -O1 -I"$LLVM/include" \
+        -fno-exceptions -fno-rtti -c "$1" -o "$(basename "$1").o"' _
+clang++ -fuse-ld=lld -o "$out/bin/flang" driver.cpp.o fc1_main.cpp.o Target.cpp.o \
+    TypeConverter.cpp.o CompilerInvocation.cpp.o "$LLVM"/lib/lib{flang,Flang,MIF,FIR,Fortran,CUF,HLFIR}*.a \
+    -L"$LLVM/lib" -l:libclang-cpp.so.22.1 -lMLIR -lLLVM -ldl -lpthread -lquadmath
+for b in 32 64; do
+    triple=wasm$b-unknown-wasi
+    mods="$out/include/flang/wasm$b"
+    lib="$out/sysroot/lib/wasm$b-wasi"
+    mkdir -p "modules$b" "$mods" "$lib"
+    cp -R llvm-src/flang/module "modules$b/"
+    ln -s "$PWD/llvm-src/flang/include" "modules$b/include"
+    sys="$out/sysroot"
+    if [[ $b == 32 ]]; then
+        sys="$work/usr"
+        # Explicitly link this object before libc++ when no host I/O is allowed.
+        clang++ --target=wasm32-unknown-wasi --sysroot="$sys" -O2 -std=c++20 -fno-exceptions -fno-rtti -Illvm-src/libcxxabi/src -Illvm-src/libcxxabi/include -D_LIBCPP_BUILDING_LIBRARY -D_LIBCXXABI_BUILDING_LIBRARY -c "$here/traps.cpp" -o "$lib/traps.o"
+        cp -RL "$sys/include/wasm32-wasi" "$out/sysroot/include/"
+        cp -L "$sys/lib/wasm32-wasi"/{libc,libc++,libc++abi}.a "$lib/"
+        cp "$sys/share/doc/wasi-libc/copyright" "$out/sysroot/licenses/wasi-libc.txt"
+        sed -i 's/integer(kind=int64), private :: __address/integer(kind=4), private :: __address/g' modules32/module/__fortran_builtins.f90
+        sed -i 's/c_long = c_int64_t/c_long = c_int32_t/' modules32/module/iso_c_binding.f90
+        cp "$LLVM/lib/clang/22/lib/wasi/libclang_rt.builtins-wasm32.a" "$lib/"
+    else
+        clang --target="$triple" -ffreestanding --sysroot="$sys" -O2 -c \
+            llvm-src/compiler-rt/lib/builtins/comparetf2.c -o comparetf2.c.obj
+        llvm-ar rcs "$lib/libclang_rt.builtins-wasm64.a" comparetf2.c.obj
+    fi
+    for name in __fortran_builtins iso_c_binding; do
+        "$out/bin/flang" -fc1 -triple "$triple" -cpp -fsyntax-only -module-dir "$mods" "modules$b/module/$name.f90"
+    done
+    clang++ --target="$triple" --sysroot="$sys" -O2 -fno-exceptions -fno-rtti -ffunction-sections \
+        -std=c++20 -Illvm-src/flang/include -c llvm-src/flang-rt/lib/runtime/complex-powi.cpp -o power-rt.o
+    llvm-ar rcs "$lib/libflang_rt.a" power-rt.o
+done
+source "$here/accept.sh"

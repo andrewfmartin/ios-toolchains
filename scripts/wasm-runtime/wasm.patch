@@ -1,0 +1,129 @@
+--- a/flang/lib/Optimizer/CodeGen/Target.cpp
++++ b/flang/lib/Optimizer/CodeGen/Target.cpp
+@@ -1896,6 +1896,40 @@
+ };
+ } // namespace
+
++// The default WebAssembly C ABI passes a complex pair indirectly. This
++// intentionally excludes the experimental multivalue calling convention.
++namespace {
++template <int Width>
++struct TargetWasm : public GenericTarget<TargetWasm<Width>> {
++  using Base = GenericTarget<TargetWasm<Width>>;
++  using Base::Base;
++  using Marshalling = CodeGenSpecifics::Marshalling;
++  static constexpr int defaultWidth = Width;
++
++  Marshalling pair(mlir::Location loc, mlir::Type element, bool result) const {
++    const auto *sem = &floatToSemantics(this->kindMap, element);
++    unsigned short align;
++    if (sem == &llvm::APFloat::IEEEsingle())
++      align = 4;
++    else if (sem == &llvm::APFloat::IEEEdouble())
++      align = 8;
++    else
++      typeTodo(sem, loc, "WebAssembly complex value");
++    Marshalling values;
++    auto pairTy = this->complexMemoryType(element);
++    values.emplace_back(fir::ReferenceType::get(pairTy),
++                        CodeGenSpecifics::Attributes{align, !result, result});
++    return values;
++  }
++  Marshalling complexArgumentType(mlir::Location loc, mlir::Type ty) const override {
++    return pair(loc, ty, false);
++  }
++  Marshalling complexReturnType(mlir::Location loc, mlir::Type ty) const override {
++    return pair(loc, ty, true);
++  }
++};
++} // namespace
++
+ // Instantiate the overloaded target instance based on the triple value.
+ // TODO: Add other targets to this file as needed.
+ std::unique_ptr<fir::CodeGenSpecifics>
+@@ -1905,6 +1939,16 @@
+                            const mlir::DataLayout &dl) {
+   switch (trp.getArch()) {
+   default:
++    break;
++  case llvm::Triple::ArchType::wasm32:
++    if (trp.isOSWASI())
++      return std::make_unique<TargetWasm<32>>(
++          ctx, std::move(trp), std::move(kindMap), targetCPU, targetFeatures, dl);
++    break;
++  case llvm::Triple::ArchType::wasm64:
++    if (trp.isOSWASI())
++      return std::make_unique<TargetWasm<64>>(
++          ctx, std::move(trp), std::move(kindMap), targetCPU, targetFeatures, dl);
+     break;
+   case llvm::Triple::ArchType::x86:
+     if (trp.isOSWindows())
+--- a/flang/lib/Optimizer/CodeGen/TypeConverter.cpp
++++ b/flang/lib/Optimizer/CodeGen/TypeConverter.cpp
+@@ -144,9 +144,9 @@
+   return mlir::IntegerType::get(&getContext(), 32);
+ }
+
+-// i64 can be used to index into aggregates like arrays
++// Use the target index width for GEP and CFI size_t/ptrdiff_t fields.
+ mlir::Type LLVMTypeConverter::indexType() const {
+-  return mlir::IntegerType::get(&getContext(), 64);
++  return getIndexType();
+ }
+
+ // fir.type<name(p : TY'...){f : TY...}>  -->  llvm<"%name = { ty... }">
+@@ -207,8 +207,7 @@
+     dataDescFields.push_back(
+         mlir::LLVM::LLVMPointerType::get(eleTy.getContext()));
+   // elem_len
+-  dataDescFields.push_back(
+-      getDescFieldTypeModel<kElemLenPosInBox>()(&getContext()));
++  dataDescFields.push_back(indexType());
+   // version
+   dataDescFields.push_back(
+       getDescFieldTypeModel<kVersionPosInBox>()(&getContext()));
+@@ -235,7 +234,7 @@
+       rank = 0;
+   }
+   if (rank > 0) {
+-    auto rowTy = getDescFieldTypeModel<kDimsPosInBox>()(&getContext());
++    auto rowTy = mlir::LLVM::LLVMArrayType::get(indexType(), 3);
+     dataDescFields.push_back(mlir::LLVM::LLVMArrayType::get(rowTy, rank));
+   }
+   // opt-type-ptr: i8* (see fir.tdesc)
+--- a/flang/lib/Frontend/CompilerInvocation.cpp
++++ b/flang/lib/Frontend/CompilerInvocation.cpp
+@@ -1861,9 +1861,16 @@
+       preprocessorOptions.searchDirectoriesFromIntrModPath.begin(),
+       preprocessorOptions.searchDirectoriesFromIntrModPath.end());
+
+-  //  Add the default intrinsic module directory
+-  fortranOptions.intrinsicModuleDirectories.emplace_back(
+-      getIntrinsicDir(getArgv0()));
++  // A host module encodes the wrong pointer kind on wasm32. Do not fall
++  // back to host defaults if a target module is missing.
++  auto intrinsicDir = getIntrinsicDir(getArgv0());
++  llvm::Triple target(getTargetOpts().triple);
++  if (target.isOSWASI() && target.isWasm()) {
++    intrinsicDir += target.isArch32Bit() ? "wasm32" : "wasm64";
++    if (target.isArch32Bit())
++      getDefaultKinds().set_subscriptIntegerKind(4);
++  }
++  fortranOptions.intrinsicModuleDirectories.emplace_back(intrinsicDir);
+
+   // Add the directory supplied through -J/-module-dir to the list of search
+   // directories
+--- a/compiler-rt/lib/builtins/fp_compare_impl.inc
++++ b/compiler-rt/lib/builtins/fp_compare_impl.inc
+@@ -12,7 +12,10 @@
+ // functions. We need to ensure that the return value is sign-extended in the
+ // same way as GCC expects (since otherwise GCC-generated __builtin_isinf
+ // returns true for finite 128-bit floating-point numbers).
+-#if defined(__aarch64__) || defined(__arm64ec__)
++#if defined(__wasm64__)
++// LLVM lowers wasm64 soft-float comparisons to i32, even with LP64.
++typedef int CMP_RESULT;
++#elif defined(__aarch64__) || defined(__arm64ec__)
+ // AArch64 GCC overrides libgcc_cmp_return to use int instead of long.
+ typedef int CMP_RESULT;
+ #elif __SIZEOF_POINTER__ == 8 && __SIZEOF_LONG__ == 4

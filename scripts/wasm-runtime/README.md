@@ -1,0 +1,30 @@
+# LLVM 22.1.8 WebAssembly cross-target profile
+
+On Debian trixie amd64 run `bash scripts/wasm-runtime/build.sh /new/output [offline-cache]`.
+The optional cache contains the original filenames from packages.sha256.
+Install the host dependencies listed in the workflow. The LLVM binaries
+and source are version matched. Package hashes for LLVM were taken from
+the trixie-22 amd64 Packages.gz with SHA256
+51642701fc233016bbcea04e8d5145e28d989c428994af643d9116ce6ea21932.
+See the pinned source archives and output sysroot/licenses for upstream terms.
+LLVM components use Apache-2.0 WITH LLVM-exception.
+
+This Linux experiment relinks the driver and three modified Flang translation
+units against the pinned libraries. Use bin/flang -fc1 -triple wasm32-unknown-wasi
+or wasm64-unknown-wasi with the extracted LLVM shared libraries on
+LD_LIBRARY_PATH. The modules under include/flang are target specific.
+The supported subset uses the default C ABI, scalar and complex values,
+arrays and complex integer powers. The CFI size and stride fields follow
+the target index width. No general derived-type, formatted I/O or complete
+Fortran runtime support is claimed. Use strict wasm-ld diagnostics.
+The memory64 compiler-rt copy replaces the comparison member to return
+i32 as required by the backend. The original archive must fail this link.
+
+The memory64 sysroot supplies a freestanding subset of wasi-libc, libc++
+and libc++abi with bulk memory, allocation, strings and vectors. Use
+-fno-exceptions -fno-rtti. Preview 1 host calls remain disabled for memory64.
+The wasm32 libraries are upstream packages. To avoid the default C++ failure
+handler's stdio dependencies on wasm32, link traps.o before libc++.
+A fatal allocation failure traps and requires a new instance.
+The host execution check uses Wasmtime with fuel and memory limits and no imports.
+This is a cross-compilation profile only. No mobile engine is supplied.

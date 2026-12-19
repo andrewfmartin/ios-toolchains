@@ -1,0 +1,35 @@
+# Sourced by build.sh after target libraries and modules are installed.
+set -euo pipefail
+reject() {
+    local expected=$1
+    shift
+    if "$@" > rejection.log 2>&1; then echo 'unexpected success' >&2; exit 1; fi
+    grep -Em1 "$expected" rejection.log || { head rejection.log >&2; exit 1; }
+}
+for b in 32 64; do
+    triple=wasm$b-unknown-wasi
+    lib="$out/sysroot/lib/wasm$b-wasi"
+    for kind in c_long c_intptr_t c_size_t c_ptrdiff_t; do
+        grep -F "::$kind=$((b/8))_4" "$out/include/flang/wasm$b/iso_c_binding.mod"
+    done
+    fc=("$out/bin/flang" -fc1 -triple "$triple")
+    "${fc[@]}" -emit-llvm "$here/mixed.f90" -o "mixed$b.ll"
+    grep -E "define .*i$b @word\(" "mixed$b.ll"
+    grep -E 'call .*@llvm.ctpop.i32' "mixed$b.ll"
+    clang --target="$triple" -c "mixed$b.ll" -o "mixed$b.o"
+    clang --target="$triple" -O2 -c "$here/bridge.c" -o "bridge$b.o"
+    link=(wasm-ld -mwasm$b --fatal-warnings --no-entry --export=check --export=pass --export=powcheck
+          "bridge$b.o" "mixed$b.o" "$lib/libflang_rt.a")
+    if [[ $b == 64 ]]; then
+        reject 'signature mismatch: __.*tf2' "${link[@]}" "$LLVM/lib/clang/22/lib/wasi/libclang_rt.builtins-wasm64.a" -o invalid.wasm
+    fi
+    "${link[@]}" "$lib/libclang_rt.builtins-wasm$b.a" -o "$out/modules/mixed$b.wasm"
+done
+reject 'wasm32|wasm64' wasm-ld -mwasm64 --no-entry --fatal-warnings bridge32.o mixed64.o -o invalid.wasm
+flags=(--target=wasm64-unknown-wasi --sysroot="$out/sysroot" -ffreestanding)
+reject 'only supports wasm32' clang "${flags[@]}" -include wasi/api.h -fsyntax-only -x c /dev/null
+clang++ "${flags[@]}" -fno-exceptions -fno-rtti -std=c++20 -O2 -c "$here/containers.cpp" -o containers.o
+wasm-ld -mwasm64 --fatal-warnings --no-entry --export=transform --export=append --export=reserve \
+    containers.o -L"$lib" -lc++ -lc++abi -lc "$lib/libclang_rt.builtins-wasm64.a" -o "$out/modules/containers64.wasm"
+python3 "$here/execute.py" "$out/modules"
+(cd "$out"; find bin include sysroot modules -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS)

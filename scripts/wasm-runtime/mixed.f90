@@ -1,0 +1,29 @@
+integer(4) function fold(a,n) bind(c)
+ integer(4), intent(in) :: a(*)
+ integer(4), value :: n
+ integer :: i
+ interface
+  integer(4) function visit(i) bind(c)
+   integer(4), value :: i
+  end function
+ end interface
+ fold=0
+ do i=1,n
+  fold=fold+visit(popcnt(a(i)))
+ end do
+end function
+complex(8) function rotate(z) bind(c)
+ complex(8), value :: z
+ rotate=cmplx(-aimag(z),real(z,8),kind=8)
+end function
+complex(8) function power(z, n) bind(c)
+ complex(8), value :: z
+ integer(4), value :: n
+ power = z**n
+end function
+function word(i) bind(c)
+ use, intrinsic :: iso_c_binding
+ integer(c_size_t),value :: i
+ integer(c_size_t) :: word
+ word=i+c_sizeof(i)
+end function

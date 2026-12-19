@@ -68,6 +68,7 @@ cp "$here/packages.sha256" sysroot/
 mv sysroot "$out/"
 cd "$work"
 patch -d llvm-src -p1 --fuzz=0 < "$here/wasm.patch"
+patch -d llvm-src -p1 --fuzz=0 < "$here/internal-io.patch"
 mkdir -p host-config/flang/Config "$out/bin" "$out/modules"
 echo '#define FLANG_DEFAULT_LINKER "lld"' > host-config/flang/Config/config.h
 printf '%s\n' llvm-src/flang/tools/flang-driver/{driver,fc1_main}.cpp \
@@ -159,6 +160,7 @@ for b in 32 64; do
     clang --target="$triple" -O2 -c assign-selected.bc -o assign-selected.o
     llvm-nm -u assign-selected.o > undefined.txt
     if grep -Ev ' U (__stack_pointer|__indirect_function_table|malloc|free|memcpy|memmove|memset|strlen)$' undefined.txt; then exit 1; fi
-    llvm-ar rcs "$lib/libflang_rt.a" power-rt.o binding.o selected.o allocation.o assign-selected.o
+    source "$here/internal-io.sh"
+    llvm-ar rcs "$lib/libflang_rt.a" power-rt.o binding.o selected.o allocation.o assign-selected.o internal.o
 done
 source "$here/accept.sh"

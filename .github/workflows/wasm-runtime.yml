@@ -22,7 +22,7 @@ jobs:
           cp -R "$RUNNER_TEMP/profile/modules" results/
           cd results
           grep '  modules/.*\.wasm$' SHA256SUMS | sha256sum -c -
-          test "$(find modules -type f | wc -l)" -eq 4
+          test "$(find modules -type f | wc -l)" -eq 6
       - uses: actions/upload-artifact@v4
         with:
           name: wasm-target-results

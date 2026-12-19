@@ -78,3 +78,14 @@ indicate invalid dimensions or byte count (-1), cardinality or empty field
 The interface assumes a trusted caller and serialized access. There is no
 ambient I/O. The wasm32 traps object also instantiates libc++ byte strings
 so using them does not pull in floating-point formatting and WASI fd imports.
+
+The internal I/O selection supports signed integer(4) records with the I11
+edit descriptor and IOSTAT. The two formatted modules use the upstream
+Flang record, format and integer editing paths. Only internal formatted
+input/output states are reachable. The pinned driver emits i64 lengths even
+for wasm32. Out-of-range lengths trap before conversion. A handled input
+error leaves the caller's integer unchanged. IOMSG, external units, general
+formats, and list-directed statements are outside this selection. Unhandled
+errors trap. Discard the instance after a trap. record_address returns the
+module-owned 11-byte field, followed by one pad byte and a 32-bit integer.
+Use only trusted callers, never arbitrary guest addresses.

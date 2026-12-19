@@ -117,3 +117,28 @@ for width in (32, 64):
     s, f = instantiate(f"containers{width}.wasm", width)
     require(f["transform"](s, 3) == 6)
     print(f"wasm{width} C++ text to CFI reduction, vector, string, reuse, allocation refusal, abort and fresh instance passed")
+
+    s, f = instantiate(f"formatted{width}.wasm", width)
+    memory = f["memory"]
+    base = f["record_address"](s)
+    for value in (0, 45, -1, -(1 << 31), (1 << 31) - 1):
+        require(f["format_number"](s, value, base) == 0)
+        require(memory.read(s, base, base+11) == f"{value:11d}".encode())
+        require(f["parse_number"](s, base, base+12) == 0)
+        require(memory.read(s, base+12, base+16) == value.to_bytes(4, "little", signed=True))
+    for data, status in [(b"    123ab45", 1001), (b" 2147483648", 1035),
+                         (b"-2147483649", 1035), (b"         42", 0)]:
+        memory.write(s, data, base)
+        require(f["parse_number"](s, base, base+12) == status)
+        require(memory.read(s, base+12, base+16) ==
+                ((1 << 31) - 1 if status else 42).to_bytes(4, "little", signed=True))
+    if width == 32:
+        try:
+            f["oversized_record"](s)
+        except w.Trap as err:
+            require(err.trap_code == w.TrapCode.UNREACHABLE)
+        else:
+            raise RuntimeError("internal I/O length truncated")
+        s, f = instantiate("formatted32.wasm", width)
+        require(f["format_number"](s, 42, f["record_address"](s)) == 0)
+    print(f"wasm{width} internal formatted integer I/O, IOSTAT, preserved output and recovery passed")

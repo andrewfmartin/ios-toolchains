@@ -1,0 +1,225 @@
+--- a/flang-rt/lib/runtime/io-api-minimal.cpp
++++ b/flang-rt/lib/runtime/io-api-minimal.cpp
+@@ -154,8 +154,3 @@
+     noexcept(std::__libcpp_verbose_abort(""))) {
+-  va_list list;
+-  va_start(list, format);
+-  std::vfprintf(stderr, format, list);
+-  va_end(list);
+-
+-  std::abort();
++  __builtin_trap();
+ }
+--- a/flang-rt/lib/runtime/io-api.cpp
++++ b/flang-rt/lib/runtime/io-api.cpp
+@@ -131,5 +131,8 @@
+ Cookie IODEF(BeginInternalFormattedOutput)(char *internal,
+-    std::size_t internalLength, const char *format, std::size_t formatLength,
++    std::uint64_t internalLength, const char *format, std::uint64_t formatLength,
+     const Descriptor *formatDescriptor, void **scratchArea,
+-    std::size_t scratchBytes, const char *sourceFile, int sourceLine) {
++    std::uint64_t scratchBytes, const char *sourceFile, int sourceLine) {
++  // The pinned 64-bit Flang driver emits i64 lengths on both targets.
++  if (internalLength > SIZE_MAX || formatLength > SIZE_MAX || scratchBytes > SIZE_MAX)
++    __builtin_trap();
+   return BeginInternalFormattedIO<Direction::Output>(internal, internalLength,
+@@ -140,5 +143,8 @@
+ Cookie IODEF(BeginInternalFormattedInput)(const char *internal,
+-    std::size_t internalLength, const char *format, std::size_t formatLength,
++    std::uint64_t internalLength, const char *format, std::uint64_t formatLength,
+     const Descriptor *formatDescriptor, void **scratchArea,
+-    std::size_t scratchBytes, const char *sourceFile, int sourceLine) {
++    std::uint64_t scratchBytes, const char *sourceFile, int sourceLine) {
++  // The pinned 64-bit Flang driver emits i64 lengths on both targets.
++  if (internalLength > SIZE_MAX || formatLength > SIZE_MAX || scratchBytes > SIZE_MAX)
++    __builtin_trap();
+   return BeginInternalFormattedIO<Direction::Input>(internal, internalLength,
+@@ -478,2 +484,3 @@
+     bool hasEnd, bool hasEor, bool hasIoMsg) {
++  if (hasIoMsg) __builtin_trap();
+   IoErrorHandler &handler{cookie->GetIoErrorHandler()};
+--- a/flang/include/flang/Runtime/io-api.h
++++ b/flang/include/flang/Runtime/io-api.h
+@@ -119,10 +119,10 @@
+ Cookie IODECL(BeginInternalFormattedOutput)(char *internal,
+-    std::size_t internalLength, const char *format, std::size_t formatLength,
++    std::uint64_t internalLength, const char *format, std::uint64_t formatLength,
+     const Descriptor *formatDescriptor = nullptr, void **scratchArea = nullptr,
+-    std::size_t scratchBytes = 0, const char *sourceFile = nullptr,
++    std::uint64_t scratchBytes = 0, const char *sourceFile = nullptr,
+     int sourceLine = 0);
+ Cookie IODECL(BeginInternalFormattedInput)(const char *internal,
+-    std::size_t internalLength, const char *format, std::size_t formatLength,
++    std::uint64_t internalLength, const char *format, std::uint64_t formatLength,
+     const Descriptor *formatDescriptor = nullptr, void **scratchArea = nullptr,
+-    std::size_t scratchBytes = 0, const char *sourceFile = nullptr,
++    std::uint64_t scratchBytes = 0, const char *sourceFile = nullptr,
+     int sourceLine = 0);
+--- a/flang-rt/lib/runtime/io-error.cpp
++++ b/flang-rt/lib/runtime/io-error.cpp
+@@ -49,13 +49,3 @@
+         if (msg && (flags_ & hasIoMsg)) {
+-#if !defined(RT_DEVICE_COMPILATION)
+-          char buffer[256];
+-          va_list ap;
+-          va_start(ap, msg);
+-          std::vsnprintf(buffer, sizeof buffer, msg, ap);
+-          va_end(ap);
+-#else
+-          const char *buffer = "not implemented yet: IOSTAT with varargs";
+-#endif
+-          ioMsg_ = SaveDefaultCharacter(
+-              buffer, Fortran::runtime::strlen(buffer) + 1, *this);
++          __builtin_trap();
+         }
+@@ -66,22 +56,4 @@
+   }
+-  // I/O error not caught!
+-  if (msg) {
+-#if !defined(RT_DEVICE_COMPILATION)
+-    va_list ap;
+-    va_start(ap, msg);
+-    CrashArgs(msg, ap);
+-    va_end(ap);
+-#else
+-    Crash("not implemented yet: IOSTAT with varargs");
+-#endif
+-  } else if (const char *errstr{IostatErrorString(iostatOrErrno)}) {
+-    Crash(errstr);
+-  } else {
+-#if !defined(RT_DEVICE_COMPILATION)
+-    Crash("I/O error (errno=%d): %s", iostatOrErrno,
+-        std::strerror(iostatOrErrno));
+-#else
+-    Crash("I/O error (errno=%d)", iostatOrErrno);
+-#endif
+-  }
++  // Unhandled errors cannot print or terminate the host.
++  __builtin_trap();
+ }
+--- a/flang-rt/lib/runtime/io-stmt.cpp
++++ b/flang-rt/lib/runtime/io-stmt.cpp
+@@ -23,2 +23,13 @@
+ namespace Fortran::runtime::io {
++// The freestanding WASM profile exports only internal formatted I/O.
++// Keep the original state types, record handling and format parser.
++template <typename F, typename V>
++static decltype(auto) VisitInternal(F f, V &v) {
++  using Output = common::reference_wrapper<InternalFormattedIoStatementState<Direction::Output>>;
++  using Input = common::reference_wrapper<InternalFormattedIoStatementState<Direction::Input>>;
++  if (auto *out{std::get_if<Output>(&v)}) return f(*out);
++  if (auto *in{std::get_if<Input>(&v)}) return f(*in);
++  __builtin_trap();
++}
++
+ RT_OFFLOAD_API_GROUP_BEGIN
+@@ -533,3 +544,3 @@
+ common::optional<DataEdit> IoStatementState::GetNextDataEdit(int n) {
+-  return common::visit(
++  return VisitInternal(
+       [&](auto &x) { return x.get().GetNextDataEdit(*this, n); }, u_);
+@@ -538,3 +549,3 @@
+ const NonTbpDefinedIoTable *IoStatementState::nonTbpDefinedIoTable() const {
+-  return common::visit(
++  return VisitInternal(
+       [&](auto &x) { return x.get().nonTbpDefinedIoTable(); }, u_);
+@@ -544,3 +555,3 @@
+     const NonTbpDefinedIoTable *table) {
+-  common::visit(
++  VisitInternal(
+       [&](auto &x) { return x.get().set_nonTbpDefinedIoTable(table); }, u_);
+@@ -550,3 +561,3 @@
+     const char *data, std::size_t bytes, std::size_t elementBytes) {
+-  return common::visit(
++  return VisitInternal(
+       [=](auto &x) { return x.get().Emit(data, bytes, elementBytes); }, u_);
+@@ -556,3 +567,3 @@
+     char *data, std::size_t n, std::size_t elementBytes) {
+-  return common::visit(
++  return VisitInternal(
+       [=](auto &x) { return x.get().Receive(data, n, elementBytes); }, u_);
+@@ -561,3 +572,3 @@
+ std::size_t IoStatementState::GetNextInputBytes(const char *&p) {
+-  return common::visit(
++  return VisitInternal(
+       [&](auto &x) { return x.get().GetNextInputBytes(p); }, u_);
+@@ -566,3 +577,3 @@
+ bool IoStatementState::AdvanceRecord(int n) {
+-  return common::visit([=](auto &x) { return x.get().AdvanceRecord(n); }, u_);
++  return VisitInternal([=](auto &x) { return x.get().AdvanceRecord(n); }, u_);
+ }
+@@ -570,3 +581,3 @@
+ void IoStatementState::BackspaceRecord() {
+-  common::visit([](auto &x) { x.get().BackspaceRecord(); }, u_);
++  VisitInternal([](auto &x) { x.get().BackspaceRecord(); }, u_);
+ }
+@@ -574,3 +585,3 @@
+ void IoStatementState::HandleRelativePosition(std::int64_t n) {
+-  common::visit([=](auto &x) { x.get().HandleRelativePosition(n); }, u_);
++  VisitInternal([=](auto &x) { x.get().HandleRelativePosition(n); }, u_);
+ }
+@@ -578,3 +589,3 @@
+ void IoStatementState::HandleAbsolutePosition(std::int64_t n) {
+-  common::visit([=](auto &x) { x.get().HandleAbsolutePosition(n); }, u_);
++  VisitInternal([=](auto &x) { x.get().HandleAbsolutePosition(n); }, u_);
+ }
+@@ -582,3 +593,3 @@
+ void IoStatementState::CompleteOperation() {
+-  common::visit([](auto &x) { x.get().CompleteOperation(); }, u_);
++  VisitInternal([](auto &x) { x.get().CompleteOperation(); }, u_);
+ }
+@@ -586,3 +597,3 @@
+ int IoStatementState::EndIoStatement() {
+-  return common::visit([](auto &x) { return x.get().EndIoStatement(); }, u_);
++  return VisitInternal([](auto &x) { return x.get().EndIoStatement(); }, u_);
+ }
+@@ -590,3 +601,3 @@
+ ConnectionState &IoStatementState::GetConnectionState() {
+-  return common::visit(
++  return VisitInternal(
+       [](auto &x) -> ConnectionState & { return x.get().GetConnectionState(); },
+@@ -596,3 +607,3 @@
+ MutableModes &IoStatementState::mutableModes() {
+-  return common::visit(
++  return VisitInternal(
+       [](auto &x) -> MutableModes & { return x.get().mutableModes(); }, u_);
+@@ -601,3 +612,3 @@
+ bool IoStatementState::BeginReadingRecord() {
+-  return common::visit(
++  return VisitInternal(
+       [](auto &x) { return x.get().BeginReadingRecord(); }, u_);
+@@ -606,3 +617,3 @@
+ IoErrorHandler &IoStatementState::GetIoErrorHandler() const {
+-  return common::visit(
++  return VisitInternal(
+       [](auto &x) -> IoErrorHandler & {
+@@ -614,3 +625,3 @@
+ ExternalFileUnit *IoStatementState::GetExternalFileUnit() const {
+-  return common::visit(
++  return VisitInternal(
+       [](auto &x) { return x.get().GetExternalFileUnit(); }, u_);
+@@ -763,3 +774,3 @@
+     InquiryKeywordHash inquiry, char *out, std::size_t chars) {
+-  return common::visit(
++  return VisitInternal(
+       [&](auto &x) { return x.get().Inquire(inquiry, out, chars); }, u_);
+@@ -768,3 +779,3 @@
+ bool IoStatementState::Inquire(InquiryKeywordHash inquiry, bool &out) {
+-  return common::visit(
++  return VisitInternal(
+       [&](auto &x) { return x.get().Inquire(inquiry, out); }, u_);
+@@ -774,3 +785,3 @@
+     InquiryKeywordHash inquiry, std::int64_t id, bool &out) {
+-  return common::visit(
++  return VisitInternal(
+       [&](auto &x) { return x.get().Inquire(inquiry, id, out); }, u_);
+@@ -779,3 +790,3 @@
+ bool IoStatementState::Inquire(InquiryKeywordHash inquiry, std::int64_t &n) {
+-  return common::visit(
++  return VisitInternal(
+       [&](auto &x) { return x.get().Inquire(inquiry, n); }, u_);
+@@ -784,3 +795,3 @@
+ std::int64_t IoStatementState::InquirePos() {
+-  return common::visit([&](auto &x) { return x.get().InquirePos(); }, u_);
++  return VisitInternal([&](auto &x) { return x.get().InquirePos(); }, u_);
+ }

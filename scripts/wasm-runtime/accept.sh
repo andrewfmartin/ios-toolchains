@@ -6,6 +6,10 @@ reject() {
     if "$@" > rejection.log 2>&1; then echo 'unexpected success' >&2; exit 1; fi
     grep -Em1 "$expected" rejection.log || { head rejection.log >&2; exit 1; }
 }
+# Independently compare the pinned host runtime on exactly the same source.
+clang -std=c11 -Wall -Wextra -Werror -c "$here/native-record.c" -o native-record.o
+"$LLVM/bin/flang" -O0 "$here/formatted.f90" native-record.o -o native-record
+./native-record
 for b in 32 64; do
     triple=wasm$b-unknown-wasi
     lib="$out/sysroot/lib/wasm$b-wasi"
@@ -43,6 +47,26 @@ for b in 32 64; do
         reject 'signature mismatch: __.*tf2' "${link[@]}" "$LLVM/lib/clang/22/lib/wasi/libclang_rt.builtins-wasm64.a" -o invalid.wasm
     fi
     "${link[@]}" "$lib/libclang_rt.builtins-wasm$b.a" -o "$out/modules/mixed$b.wasm"
+    echo '#line 1 "/profile/formatted.f90"' > formatted.f90
+    cat "$here/formatted.f90" >> formatted.f90
+    "${fc[@]}" -cpp -O0 -emit-llvm formatted.f90 -o "formatted$b.ll"
+    for direction in Input Output; do
+        grep -E "call .*@_FortranAioBeginInternalFormatted$direction\\(ptr [^,]+, i64 11, ptr [^,]+, i64 5," "formatted$b.ll"
+    done
+    clang --target="$triple" -c "formatted$b.ll" -o "formatted$b.o"
+    clang --target="$triple" --sysroot="$out/sysroot" -O2 -c "$here/record.c" -o "record$b.o"
+    io=(wasm-ld -mwasm$b --no-entry --fatal-warnings --export=format_number --export=parse_number
+        --export=record_address "record$b.o" "formatted$b.o")
+    if [[ $b == 32 ]]; then io+=(--export=oversized_record); fi
+    reject 'undefined symbol: _FortranAioBeginInternalFormattedOutput' "${io[@]}" -o invalid.wasm
+    "${io[@]}" "$lib/libflang_rt.a" "$lib/libc.a" "$lib/libclang_rt.builtins-wasm$b.a" \
+        -o "$out/modules/formatted$b.wasm"
+    printf '%s\n' 'subroutine external_io() bind(C)' 'print *,42' 'end subroutine' > external.f90
+    "${fc[@]}" -O0 -emit-llvm external.f90 -o external.ll
+    clang --target="$triple" -c external.ll -o external.o
+    reject 'undefined symbol: _FortranAioBeginExternalListOutput' wasm-ld -mwasm$b --no-entry \
+        --fatal-warnings --export=external_io external.o "$lib/libflang_rt.a" "$lib/libc.a" \
+        "$lib/libclang_rt.builtins-wasm$b.a" -o invalid.wasm
 done
 reject 'wasm32|wasm64' wasm-ld -mwasm64 --no-entry --fatal-warnings bridge32.o mixed64.o -o invalid.wasm
 flags=(--target=wasm64-unknown-wasi --sysroot="$out/sysroot" -ffreestanding)

@@ -127,3 +127,61 @@
  // AArch64 GCC overrides libgcc_cmp_return to use int instead of long.
  typedef int CMP_RESULT;
  #elif __SIZEOF_POINTER__ == 8 && __SIZEOF_LONG__ == 4
+--- a/flang-rt/lib/runtime/ISO_Fortran_util.h
++++ b/flang-rt/lib/runtime/ISO_Fortran_util.h
+@@ -15,6 +15,7 @@
+ #include "flang-rt/runtime/terminator.h"
+ #include "flang-rt/runtime/type-code.h"
+ #include "flang/Common/ISO_Fortran_binding_wrapper.h"
++#include "flang/Common/type-kinds.h"
+ #include <cstdlib>
+
+ namespace Fortran::ISO {
+@@ -28,14 +29,14 @@
+
+ static inline RT_API_ATTRS std::size_t MinElemLen(CFI_type_t type) {
+   auto typeParams{Fortran::runtime::TypeCode{type}.GetCategoryAndKind()};
++  // This freestanding profile has no process-oriented Terminator.
++  // Use the same sizing function as Descriptor::BytesFor and fail the
++  // establishment before writing anything for unsupported kinds.
+   if (!typeParams) {
+-    Fortran::runtime::Terminator terminator{__FILE__, __LINE__};
+-    terminator.Crash(
+-        "not yet implemented: CFI_type_t=%d", static_cast<int>(type));
++    return 0;
+   }
+-
+-  return Fortran::runtime::Descriptor::BytesFor(
+-      typeParams->first, typeParams->second);
++  int bytes{Fortran::common::TypeSizeInBytes(typeParams->first, typeParams->second)};
++  return bytes > 0 ? static_cast<std::size_t>(bytes) : 0;
+ }
+
+ static inline RT_API_ATTRS int VerifyEstablishParameters(
+--- a/flang-rt/lib/runtime/ISO_Fortran_binding.cpp
++++ b/flang-rt/lib/runtime/ISO_Fortran_binding.cpp
+@@ -122,6 +122,24 @@
+   }
+   if (elem_len <= 0) {
+     return CFI_INVALID_ELEM_LEN;
++  }
++  // Strides must fit the signed CFI_index_t at the actual target
++  // width. The only assumed-size extent allowed is the last one.
++  if (base_addr) {
++    std::size_t bytes{elem_len};
++    for (int j{0}; j < rank; ++j) {
++      if (bytes > __PTRDIFF_MAX__) {
++        return CFI_INVALID_EXTENT;
++      }
++      if (extents[j] == -1 && j + 1 == rank) {
++        break;
++      }
++      if (extents[j] < 0 ||
++          (extents[j] && bytes > static_cast<std::size_t>(__PTRDIFF_MAX__ / extents[j]))) {
++        return CFI_INVALID_EXTENT;
++      }
++      bytes *= static_cast<std::size_t>(extents[j]);
++    }
+   }
+   EstablishDescriptor(
+       descriptor, base_addr, attribute, type, elem_len, rank, extents);

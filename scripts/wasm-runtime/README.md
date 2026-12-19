@@ -18,7 +18,11 @@ arrays and complex integer powers. The CFI size and stride fields follow the tar
 libflang_rt.a includes the upstream non-owning CFI address, contiguity,
 section, part selection and pointer routines. The execution check covers
 address, contiguity, reversed sections and out-of-bounds rejection.
-CFI establishment, allocation and deallocation remain unavailable.
+CFI_establish uses target-sized intrinsic kinds and rejects invalid and
+overflowing extents before touching a descriptor. The optimized reduction
+path runs SUM, MINVAL and MAXVAL over contiguous and negative-stride
+C-created descriptors. The target modules include __fortran_type_info.
+CFI allocation and deallocation remain unavailable.
 No general derived-type, formatted I/O or complete
 Fortran runtime support is claimed. Use strict wasm-ld diagnostics.
 The memory64 compiler-rt copy replaces the comparison member to return

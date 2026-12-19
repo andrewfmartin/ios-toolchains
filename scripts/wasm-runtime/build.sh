@@ -101,7 +101,7 @@ for b in 32 64; do
             llvm-src/compiler-rt/lib/builtins/comparetf2.c -o comparetf2.c.obj
         llvm-ar rcs "$lib/libclang_rt.builtins-wasm64.a" comparetf2.c.obj
     fi
-    for name in __fortran_builtins iso_c_binding; do
+    for name in __fortran_builtins iso_c_binding __fortran_type_info; do
         "$out/bin/flang" -fc1 -triple "$triple" -cpp -fsyntax-only -module-dir "$mods" "modules$b/module/$name.f90"
     done
     clang++ --target="$triple" --sysroot="$sys" -O2 -fno-exceptions -fno-rtti -ffunction-sections \
@@ -109,7 +109,7 @@ for b in 32 64; do
     runtime=llvm-src/flang-rt/lib/runtime
     # Keep only the upstream non-owning descriptor operations. Allocation
     # needs the full runtime's payload validator and diagnostic machinery.
-    sed '/^RT_API_ATTRS int CFI_allocate(/,/^RT_API_ATTRS int CFI_is_contiguous(/{ /^RT_API_ATTRS int CFI_is_contiguous(/!d; }' \
+    sed '/^RT_API_ATTRS int CFI_allocate(/,/^RT_API_ATTRS int CFI_establish(/{ /^RT_API_ATTRS int CFI_establish(/!d; }' \
         "$runtime/ISO_Fortran_binding.cpp" > descriptors.cpp
     clang++ --target="$triple" --sysroot="$sys" -O2 -fno-exceptions -fno-rtti -ffunction-sections \
         -std=c++20 -Illvm-src/flang/include -Illvm-src/flang-rt/include -I"$runtime" \

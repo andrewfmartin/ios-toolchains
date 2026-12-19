@@ -44,3 +44,22 @@ int descend(const CFI_cdesc_t *src, int invalid) {
  }
  return value;
 }
+
+extern double reduce_matrix(const CFI_cdesc_t *);
+int reduction(int invalid) {
+ double x[12];
+ for (int i=0; i<12; ++i) x[i] = i+1;
+ CFI_CDESC_T(2) a = {0}, b = {0};
+ CFI_cdesc_t *source = (CFI_cdesc_t *)&a, *view = (CFI_cdesc_t *)&b;
+ CFI_index_t shape[] = {4,3}, lo[] = {3,0}, hi[] = {1,2}, step[] = {-2,2};
+ if (invalid == 1) shape[1] = __PTRDIFF_MAX__ / 8;
+ if (invalid == 2) shape[0] = -1;
+ int status = CFI_establish(source, x, CFI_attribute_other, CFI_type_double, 0, 2, shape);
+ if (status) return source->base_addr ? -1 : -status;
+ if (invalid || source->elem_len != sizeof(double) || reduce_matrix(source) != 89) return -2;
+ if (CFI_establish(view, 0, CFI_attribute_pointer, CFI_type_double, 0, 2, 0)) return -3;
+ if (CFI_section(view, source, lo, hi, step) || CFI_is_contiguous(view)) return -4;
+ // First dimension runs backwards, second skips the middle column.
+ // [4,2,12,10] -> 28 + 12 - 2
+ return (int)reduce_matrix(view);
+}

@@ -29,10 +29,11 @@ for width in (32, 64):
     s, f = instantiate(f"mixed{width}.wasm", width)
     require([f["check"](s, n) for n in (-1, 0, 3, 4)] == [-1, 0, 42, -1])
     require([f["section"](s, n) for n in (0, 1, 0)] == [42, -20, 42])
+    require([f["reduction"](s, n) for n in (0, 1, 2, 0)] == [38, -17, -17, 38])
     high = 1 << (width - 2)
     require(f["pass"](s, high) == high + width // 8)
     require(all(f["powcheck"](s, n) == 1 for n in (0, -1, 3)))
-    print(f"wasm{width} C/Fortran callbacks, descriptor sections, size, rotation and runtime powers passed")
+    print(f"wasm{width} C/Fortran callbacks, descriptor sections, reductions, size, rotation and runtime powers passed")
 
 s, f = instantiate("containers64.wasm", 64)
 for i in range(2):

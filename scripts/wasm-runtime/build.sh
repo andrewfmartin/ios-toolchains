@@ -24,6 +24,7 @@ while read -r digest url; do
                 '*/libcxx/src/*' '*/libcxxabi/src/*' '*/libcxxabi/include/*' \
                 '*/libcxx/LICENSE.TXT' '*/libcxxabi/LICENSE.TXT' '*/flang/LICENSE.TXT' \
                 '*/flang/lib/Optimizer/CodeGen/TypeConverter.cpp' '*/flang/lib/Frontend/CompilerInvocation.cpp' \
+                '*/flang/lib/Semantics/compute-offsets.cpp' '*/flang/lib/Semantics/compute-offsets.h' \
                 '*/flang/lib/Decimal/*' '*/flang/module/*' '*/flang/include/flang/*' '*/flang-rt/lib/runtime/*' '*/flang-rt/include/*' '*/flang-rt/LICENSE.TXT' \
                 '*/compiler-rt/lib/builtins/*' '*/compiler-rt/LICENSE.TXT' \
                 '*/flang/tools/flang-driver/*' '*/flang/lib/Optimizer/CodeGen/Target.cpp'
@@ -83,16 +84,17 @@ cp "$here/packages.sha256" sysroot/
 mv sysroot "$out/"
 cd "$work"
 patch -d llvm-src -p1 --fuzz=0 < "$here/wasm.patch"
+patch -d llvm-src -p1 --fuzz=0 < "$here/derived.patch"
 patch -d llvm-src -p1 --fuzz=0 < "$here/internal-io.patch"
 mkdir -p host-config/flang/Config "$out/bin" "$out/modules"
 echo '#define FLANG_DEFAULT_LINKER "lld"' > host-config/flang/Config/config.h
 printf '%s\n' llvm-src/flang/tools/flang-driver/{driver,fc1_main}.cpp \
     llvm-src/flang/lib/Optimizer/CodeGen/{Target,TypeConverter}.cpp \
-    llvm-src/flang/lib/Frontend/CompilerInvocation.cpp |
+    llvm-src/flang/lib/Semantics/compute-offsets.cpp llvm-src/flang/lib/Frontend/CompilerInvocation.cpp |
     xargs -P2 -n1 bash -ec 'clang++ -std=c++17 -Ihost-config -DNDEBUG -O1 -I"$LLVM/include" \
         -fno-exceptions -fno-rtti -c "$1" -o "$(basename "$1").o"' _
 clang++ -fuse-ld=lld -o "$out/bin/flang" driver.cpp.o fc1_main.cpp.o Target.cpp.o \
-    TypeConverter.cpp.o CompilerInvocation.cpp.o "$LLVM"/lib/lib{flang,Flang,MIF,FIR,Fortran,CUF,HLFIR}*.a \
+    TypeConverter.cpp.o compute-offsets.cpp.o CompilerInvocation.cpp.o "$LLVM"/lib/lib{flang,Flang,MIF,FIR,Fortran,CUF,HLFIR}*.a \
     -L"$LLVM/lib" -l:libclang-cpp.so.22.1 -lMLIR -lLLVM -ldl -lpthread -lquadmath
 for b in 32 64; do
     triple=wasm$b-unknown-wasi
@@ -164,14 +166,14 @@ for b in 32 64; do
     llvm-nm -u allocation.o > undefined.txt
     if grep -Ev ' U (__stack_pointer|__indirect_function_table|malloc|free)$' undefined.txt; then exit 1; fi
     # Keep upstream assignment's work queue, overlap handling and shape checks.
-    for x in assign copy derived type-info work-queue stat memory allocatable matmul; do
+    for x in assign copy derived derived-api reduction type-info work-queue stat memory allocatable matmul; do
         clang++ --target="$triple" --sysroot="$sys" -fno-exceptions -fno-rtti -ffunction-sections \
             -std=c++20 -Illvm-src/flang/include -Illvm-src/flang-rt/include -I"$runtime" \
             -O0 -Xclang -disable-O0-optnone -emit-llvm -c "$runtime/$x.cpp" -o "$x.bc"
     done
-    llvm-link assign.bc copy.bc derived.bc type-info.bc work-queue.bc stat.bc memory.bc \
+    llvm-link assign.bc copy.bc derived.bc derived-api.bc reduction.bc type-info.bc work-queue.bc stat.bc memory.bc \
         descriptor.bc tools.bc type-code.bc allocator-registry.bc allocatable.bc matmul.bc -o assignment.bc
-    opt -passes='internalize,globaldce,default<O2>,globaldce' -internalize-public-api-list=_FortranAAssign,_FortranAAllocatableSetBounds,_FortranAAllocatableAllocate,_FortranAAllocatableDeallocate,_FortranAMatmulReal8Real8 \
+    opt -passes='internalize,globaldce,default<O2>,globaldce' -internalize-public-api-list=_FortranAAssign,_FortranADestroy,_FortranAAny,_FortranAAllocatableSetBounds,_FortranAAllocatableAllocate,_FortranAAllocatableDeallocate,_FortranAMatmulReal8Real8 \
         assignment.bc -o assign-selected.bc
     clang --target="$triple" -O2 -c assign-selected.bc -o assign-selected.o
     llvm-nm -u assign-selected.o > undefined.txt

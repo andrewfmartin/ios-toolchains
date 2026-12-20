@@ -1,0 +1,129 @@
+--- a/flang-rt/include/flang-rt/runtime/descriptor.h
++++ b/flang-rt/include/flang-rt/runtime/descriptor.h
+@@ -102,7 +102,7 @@
+ public:
+   explicit RT_API_ATTRS DescriptorAddendum(
+       const typeInfo::DerivedType *dt = nullptr)
+-      : derivedType_{dt}, len_{0} {}
++      : derivedType_{dt} { SetLenParameterValue(0, 0); }
+   RT_API_ATTRS DescriptorAddendum(const DescriptorAddendum &that) {
+     *this = that;
+   }
+@@ -120,7 +120,13 @@
+   RT_API_ATTRS std::size_t LenParameters() const;
+
+   RT_API_ATTRS typeInfo::TypeParameterValue LenParameterValue(int which) const {
++#if defined(__wasm32__)
++    typeInfo::TypeParameterValue result;
++    __builtin_memcpy(&result, LenAddress(which), sizeof result);
++    return result;
++#else
+     return len_[which];
++#endif
+   }
+   static constexpr RT_API_ATTRS std::size_t SizeInBytes(int lenParameters) {
+     // TODO: Don't waste that last word if lenParameters == 0
+@@ -131,14 +137,30 @@
+
+   RT_API_ATTRS void SetLenParameterValue(
+       int which, typeInfo::TypeParameterValue x) {
++#if defined(__wasm32__)
++    __builtin_memcpy(const_cast<char *>(LenAddress(which)), &x, sizeof x);
++#else
+     len_[which] = x;
++#endif
+   }
+
+   void Dump(FILE * = stdout) const;
+
+ private:
+   const typeInfo::DerivedType *derivedType_;
++#if defined(__wasm32__)
++  // FIR puts the pointer immediately after the last 12-byte dimension.
++  // The first i64 LEN slot is aligned from the descriptor base, not the
++  // addendum. An odd-rank addendum starts four bytes before that boundary.
++  char len_[8];
++  const char *LenAddress(int which) const {
++    auto start{reinterpret_cast<std::uintptr_t>(this) + sizeof(derivedType_)};
++    return reinterpret_cast<const char *>((start + 7) & ~std::uintptr_t{7}) +
++        which * sizeof(typeInfo::TypeParameterValue);
++  }
++#else
+   typeInfo::TypeParameterValue len_[1]; // must be the last component
++#endif
+   // The LEN type parameter values can also include captured values of
+   // specification expressions that were used for bounds and for LEN type
+   // parameters of components.  The values have been truncated to the LEN
+@@ -382,6 +404,9 @@
+     bytes += rank * sizeof(Dimension);
+     if (addendum || lengthTypeParameters > 0) {
+       bytes += DescriptorAddendum::SizeInBytes(lengthTypeParameters);
++#if defined(__wasm32__)
++      bytes = (bytes + 7) & ~std::size_t{7};
++#endif
+     }
+     return bytes;
+   }
+@@ -609,7 +634,11 @@
+ //   Descriptor &descriptor{statDesc.descriptor()};
+ //   descriptor.Establish( ... );
+ template <int MAX_RANK = maxRank, bool ADDENDUM = false, int MAX_LEN_PARMS = 0>
++#if defined(__wasm32__)
++class alignas(ADDENDUM || MAX_LEN_PARMS > 0 ? 8 : alignof(Descriptor)) StaticDescriptor {
++#else
+ class alignas(Descriptor) StaticDescriptor {
++#endif
+ public:
+   RT_OFFLOAD_VAR_GROUP_BEGIN
+   static constexpr int maxRank{MAX_RANK};
+--- a/flang-rt/lib/runtime/descriptor.cpp
++++ b/flang-rt/lib/runtime/descriptor.cpp
+@@ -156,6 +156,9 @@
+   const DescriptorAddendum *addendum{Addendum()};
+   std::size_t bytes{ sizeof *this - sizeof(Dimension) + raw_.rank * sizeof(Dimension) +
+       (addendum ? addendum->SizeInBytes() : 0)};
++#if defined(__wasm32__)
++  if (addendum) bytes = (bytes + 7) & ~std::size_t{7};
++#endif
+   if (bytes > MaxDescriptorSizeInBytes(raw_.rank, addendum))
+     __builtin_trap();
+   return bytes;
+@@ -477,7 +480,7 @@
+   derivedType_ = that.derivedType_;
+   auto lenParms{that.LenParameters()};
+   for (std::size_t j{0}; j < lenParms; ++j) {
+-    len_[j] = that.len_[j];
++    SetLenParameterValue(j, that.LenParameterValue(j));
+   }
+   return *this;
+ }
+@@ -496,7 +499,7 @@
+       f, "  derivedType @ %p\n", reinterpret_cast<const void *>(derivedType()));
+   std::size_t lenParms{LenParameters()};
+   for (std::size_t j{0}; j < lenParms; ++j) {
+-    std::fprintf(f, "  len[%zd] %jd\n", j, static_cast<std::intmax_t>(len_[j]));
++    std::fprintf(f, "  len[%zd] %jd\n", j, static_cast<std::intmax_t>(LenParameterValue(j)));
+   }
+ }
+
+--- a/flang/lib/Semantics/compute-offsets.cpp
++++ b/flang/lib/Semantics/compute-offsets.cpp
+@@ -420,6 +420,18 @@
+     int lenParams{derived ? CountLenParameters(*derived) : 0};
+     bool needAddendum{derived || (dyType && dyType->IsUnlimitedPolymorphic())};
+
++    // With the 32-bit WASI pointer and subscript kinds selected together,
++    // match FIR's CFI layout, not the 64-bit host's maximum storage.
++    if (targetCharacteristics.integerKindForPointer() == 4 &&
++        context_.defaultKinds().subscriptIntegerKind() == 4) {
++      std::size_t bytes{16u + 12u * symbol.Rank()};
++      if (needAddendum || lenParams > 0) {
++        bytes = ((bytes + 4u + 7u) & ~std::size_t{7}) +
++            8u * std::max(1, lenParams);
++        return {bytes, 8};
++      }
++      return {bytes, 4};
++    }
+     // FIXME: Get descriptor size from targetCharacteristics instead
+     // overapproximation
+     std::size_t size{runtime::MaxDescriptorSizeInBytes(

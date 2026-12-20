@@ -45,13 +45,19 @@ for b in 32 64; do
         grep -E "call .*@_FortranA${op}Real8\(" "runtime$b.ll"
     done
     clang --target="$triple" -c "runtime$b.ll" -o "runtime$b.o"
+    bytes=40
+    if [[ $b == 64 ]]; then bytes=72; fi
+    grep '^@_QFcopy_tileEXdtXtile ' "runtime$b.ll" | grep -q "}, i64 $bytes, { ptr,"
+    reject 'undefined symbol: _FortranAAny' wasm-ld -mwasm$b --no-entry --fatal-warnings --export=copy_tile \
+        "runtime$b.o" "$lib/libc.a" "$lib/libclang_rt.builtins-wasm$b.a" -o invalid.wasm
+    grep -F 'undefined symbol: _FortranADestroy' rejection.log
     clang --target="$triple" -c "mixed$b.ll" -o "mixed$b.o"
     clang --target="$triple" -O2 --sysroot="$out/sysroot" -c "$here/bridge.c" -o "bridge$b.o"
     clang++ --target="$triple" --sysroot="$out/sysroot" -std=c++20 -O2 -fno-exceptions -fno-rtti \
         -c "$here/math.cpp" -o "math$b.o"
     reject 'undefined symbol: (sin|cos|log|exp)' wasm-ld -mwasm$b --fatal-warnings --no-entry \
         --export=cpp_math "math$b.o" -o invalid.wasm
-    link=(wasm-ld -mwasm$b --fatal-warnings --no-entry --export=check --export=pass --export=powcheck --export=section --export=reduction --export=masked --export=owned --export=assignment --export=reserve_matrix --export=product
+    link=(wasm-ld -mwasm$b --fatal-warnings --no-entry --export=check --export=pass --export=powcheck --export=section --export=reduction --export=masked --export=owned --export=tile --export=assignment --export=reserve_matrix --export=product
           --export=section_norm --export=intrinsic_math --export=cpp_math "math$b.o" "bridge$b.o" "mixed$b.o" "reduction$b.o" "runtime$b.o" "$lib/libflang_rt.a" "$lib/libc.a")
     if [[ $b == 64 ]]; then
         reject 'signature mismatch: __.*tf2' "${link[@]}" "$LLVM/lib/clang/22/lib/wasi/libclang_rt.builtins-wasm64.a" -o invalid.wasm

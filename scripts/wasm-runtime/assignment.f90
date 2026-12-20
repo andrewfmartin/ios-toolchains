@@ -37,3 +37,22 @@ subroutine multiply_matrix(a,b,c) bind(c)
   real(c_double), intent(out) :: c(:,:)
   c(:,:) = matmul(a,b)
 end subroutine
+integer function copy_tile(source,dest) bind(c)
+  use iso_c_binding
+  real(c_double),intent(in):: source(:,:)
+  real(c_double),intent(inout):: dest(:,:)
+  type tile
+    real(c_double),allocatable :: data(:,:)
+  end type
+  type(tile) :: original,copy
+  integer :: stat
+  copy_tile=-1
+  if (any(shape(source)/=shape(dest))) return
+  allocate(original%data(size(source,1),size(source,2)),stat=stat)
+  if (stat/=0) return
+  original%data(:,:)=source(:,:)
+  copy=original
+  original%data(:,:)=0
+  dest(:,:)=copy%data(:,:)
+  copy_tile=0
+end function

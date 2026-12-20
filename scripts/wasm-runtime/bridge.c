@@ -155,3 +155,21 @@ double section_norm(double scale, int invalid) {
  if (invalid || CFI_is_contiguous(view)) return -2;
  return reduce_norm(view);
 }
+
+extern int copy_tile(const CFI_cdesc_t *, CFI_cdesc_t *);
+int tile(int mismatch) {
+ double x[] = {1,2,3,4,5,6}, y[] = {-1,-1,-1,-1};
+ const double expected[] = {6,4,3,1};
+ CFI_CDESC_T(2) a = {0}, b = {0}, c = {0};
+ CFI_cdesc_t *src=(CFI_cdesc_t *)&a, *view=(CFI_cdesc_t *)&b, *dst=(CFI_cdesc_t *)&c;
+ CFI_index_t shape[] = {3,2}, lo[] = {2,1}, hi[] = {0,0}, step[] = {-2,-1};
+ CFI_index_t out[] = {2,mismatch ? 1 : 2};
+ if (CFI_establish(src,x,CFI_attribute_other,CFI_type_double,0,2,shape) ||
+     CFI_establish(view,0,CFI_attribute_pointer,CFI_type_double,0,2,0) ||
+     CFI_section(view,src,lo,hi,step) || CFI_is_contiguous(view) ||
+     CFI_establish(dst,y,CFI_attribute_other,CFI_type_double,0,2,out)) return -2;
+ int result = copy_tile(view,dst);
+ for (int i=0;i<6;i++) if (x[i]!=i+1) return -3;
+ for (int i=0;i<4;i++) if (y[i]!=(mismatch ? -1 : expected[i])) return -4;
+ return result;
+}

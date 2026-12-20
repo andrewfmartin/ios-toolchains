@@ -138,3 +138,20 @@ int product(int invalid) {
    multiply_matrix(left,right,dst);
  return c[0]==6 && c[1]==8 && c[2]==3 && c[3]==4;
 }
+
+extern double reduce_norm(const CFI_cdesc_t *);
+// Exercise the nonallocating total NORM2 on a reversed section. The
+// skipped elements are deliberately nonfinite. Refuse malformed sections
+// before entering the unchecked Fortran intrinsic.
+double section_norm(double scale, int invalid) {
+ double x[] = {0, __builtin_nan(""), 3*scale, 4*scale, __builtin_nan(""), 0};
+ CFI_CDESC_T(2) a = {0}, b = {0};
+ CFI_cdesc_t *src = (CFI_cdesc_t *)&a, *view = (CFI_cdesc_t *)&b;
+ CFI_index_t shape[] = {3,2}, lo[] = {2,1}, hi[] = {0,0}, step[] = {-2,-1};
+ if (invalid) lo[0] = 3;
+ if (CFI_establish(src, x, CFI_attribute_other, CFI_type_double, 0, 2, shape) ||
+     CFI_establish(view, 0, CFI_attribute_pointer, CFI_type_double, 0, 2, 0) ||
+     CFI_section(view, src, lo, hi, step)) return -1;
+ if (invalid || CFI_is_contiguous(view)) return -2;
+ return reduce_norm(view);
+}

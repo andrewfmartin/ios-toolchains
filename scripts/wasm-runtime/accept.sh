@@ -29,12 +29,18 @@ for b in 32 64; do
     cat "$here/masked.f90" >> runtime.f90
     echo '#line 1 "/profile/assignment.f90"' >> runtime.f90
     cat "$here/assignment.f90" >> runtime.f90
+    "${fc[@]}" -O0 -emit-obj "$here/norm.f90" -o "norm$b.o"
+    reject 'undefined symbol: _FortranANorm2_8' wasm-ld -mwasm$b --no-entry --fatal-warnings \
+        --export=reduce_norm "norm$b.o" "$lib/libc.a" "$lib/libclang_rt.builtins-wasm$b.a" -o invalid.wasm
+    echo '#line 1 "/profile/norm.f90"' >> runtime.f90
+    cat "$here/norm.f90" >> runtime.f90
     "${fc[@]}" -O0 -cpp -emit-llvm runtime.f90 -o "runtime$b.ll"
     grep -E "call .*@_FortranAAssign\(" "runtime$b.ll"
     grep -E "call .*@_FortranAMatmulReal8Real8\(" "runtime$b.ll"
     for op in SetBounds Allocate Deallocate; do
         grep -E "call .*@_FortranAAllocatable${op}\(" "runtime$b.ll"
     done
+    grep -E "call .*@_FortranANorm2_8\(" "runtime$b.ll"
     for op in Sum Minval Maxval; do
         grep -E "call .*@_FortranA${op}Real8\(" "runtime$b.ll"
     done
@@ -46,7 +52,7 @@ for b in 32 64; do
     reject 'undefined symbol: (sin|cos|log|exp)' wasm-ld -mwasm$b --fatal-warnings --no-entry \
         --export=cpp_math "math$b.o" -o invalid.wasm
     link=(wasm-ld -mwasm$b --fatal-warnings --no-entry --export=check --export=pass --export=powcheck --export=section --export=reduction --export=masked --export=owned --export=assignment --export=reserve_matrix --export=product
-          --export=intrinsic_math --export=cpp_math "math$b.o" "bridge$b.o" "mixed$b.o" "reduction$b.o" "runtime$b.o" "$lib/libflang_rt.a" "$lib/libc.a")
+          --export=section_norm --export=intrinsic_math --export=cpp_math "math$b.o" "bridge$b.o" "mixed$b.o" "reduction$b.o" "runtime$b.o" "$lib/libflang_rt.a" "$lib/libc.a")
     if [[ $b == 64 ]]; then
         reject 'signature mismatch: __.*tf2' "${link[@]}" "$LLVM/lib/clang/22/lib/wasi/libclang_rt.builtins-wasm64.a" -o invalid.wasm
     fi

@@ -144,7 +144,7 @@ for b in 32 64; do
     done
     llvm-link sum.bc extrema.bc descriptor.bc tools.bc type-code.bc -o reductions.bc
     opt -passes='internalize,globaldce,default<O2>,globaldce' \
-        -internalize-public-api-list=_FortranASumReal8,_FortranAMinvalReal8,_FortranAMaxvalReal8 \
+        -internalize-public-api-list=_FortranASumReal8,_FortranAMinvalReal8,_FortranAMaxvalReal8,_FortranANorm2_8 \
         reductions.bc -o selected.bc
     clang --target="$triple" -O2 -c selected.bc -o selected.o
     llvm-nm -u selected.o > undefined.txt

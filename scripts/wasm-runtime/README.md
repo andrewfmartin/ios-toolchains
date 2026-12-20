@@ -125,3 +125,10 @@ Both targets exercise these functions and hardware-lowered sqrt through
 C++ and BIND(C) Fortran with signed zero, subnormals, large angles,
 overflow, invalid domains and reuse. The finite comparison tolerance of
 two host ulps applies to the executed inputs only.
+
+The binary64 NORM2 runtime entry accepts an assumed-shape descriptor and
+uses the upstream scaled accumulator. The C bridge exercises reversed
+two-dimensional sections at scales of 2^600 and 2^-600, with nonfinite
+padding outside the view. Invalid bounds return before entering Fortran.
+The total reduction adds no allocator or host imports to the reduction
+object. Dimension-specific array results are outside this selection.

@@ -38,7 +38,7 @@ for method, zero in [('Allocate', 'true'), ('AllocateUninitialized', 'false')]:
             f'memory_.allocate(allocator_.get(), size, {zero});')
 anchor = 'void NodeArrayBufferAllocator::Free(void* data, size_t size) {'
 c = sub(c, anchor, anchor + '\n  memory_.release(data, size, 0);')
-for name in ['hooks.inc', 'hooks.h']:
+for name in ['hooks.inc', 'hooks.h', 'heap.inc']:
     shutil.copy(here / name, src / name)
 header.write_text(h)
 impl.write_text(c + '\n' + (here / 'api.inc').read_text())

@@ -15,7 +15,7 @@ jobs:
           sw_vers
           test "$(uname -m)" = arm64
           xcodebuild -version
-          test "$(xcodebuild -version | head -1)" = 'Xcode 26.4.1'
+          test "$(xcodebuild -version | sed -n '1p')" = 'Xcode 26.4.1'
           for sdk in iphoneos iphonesimulator; do
             xcrun --sdk "$sdk" --show-sdk-build-version
             test "$(xcrun --sdk "$sdk" --show-sdk-version)" = 26.4

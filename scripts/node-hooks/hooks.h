@@ -21,3 +21,14 @@ int node_memory_end_v1(void *);
 #ifdef __cplusplus
 }
 #endif
+
+// Optional command-isolate policy. Samples live bytes at command boundaries
+// and on both sides of GC. A zero return latches a failed command, including
+// when a later sample fits. No JS, V8, allocation or re-entry in the callback.
+// This is not a hard heap limit or a worker allocation interceptor.
+#ifdef __cplusplus
+extern "C"
+#endif
+__attribute__((visibility("default")))
+int node_memory_begin_v2(const struct node_memory_hooks_v1 *,
+                         int (*heap)(void *, size_t));

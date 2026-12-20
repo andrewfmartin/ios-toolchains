@@ -1,3 +1,4 @@
+#pragma once
 #include <new>
 #include "hooks.h"
 #include <mutex>
@@ -5,6 +6,7 @@ namespace node_memory {
 struct State {
   std::mutex mutex;
   node_memory_hooks_v1 hooks{};
+  int (*heap)(void*, size_t) = nullptr;
   size_t users = 0;
 };
 inline State& state() {
@@ -13,11 +15,15 @@ inline State& state() {
 }
 class Capture {
   node_memory_hooks_v1 h{};
+  int (*heap_)(void*, size_t) = nullptr;
  public:
+  bool monitors_heap() const { return heap_ != nullptr; }
+  bool admit(size_t bytes) const { return heap_ && heap_(h.context, bytes) == 1; }
   Capture() {
     auto& s = state();
     std::lock_guard<std::mutex> lock(s.mutex);
     h = s.hooks;
+    heap_ = s.heap;
     // An allocator snapshots its callbacks for life. Even a hookless
     // allocator must retire before a governed session can begin.
     ++s.users;

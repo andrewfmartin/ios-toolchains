@@ -1,4 +1,5 @@
 """Run the linked targets without imports, host files or unbounded memory."""
+import math
 import sys
 import struct
 from pathlib import Path
@@ -28,6 +29,23 @@ def instantiate(name, bits):
 
 for width in (32, 64):
     s, f = instantiate(f"mixed{width}.wasm", width)
+    for op, fn in enumerate((math.sin, math.cos, math.exp, math.log, math.sqrt)):
+        for x in (0.0, -0.0, 0.125, 1.0, 19.0, -2.5, 5e-324, 1e200, -1e200, math.inf, -math.inf, math.nan, 0.5):
+            try:
+                expected = fn(x)
+            except ValueError:
+                expected = -math.inf if op == 3 and x == 0 else math.nan
+            except OverflowError:
+                expected = math.inf
+            for export in ("intrinsic_math", "cpp_math"):
+                actual = f[export](s, op, x)
+                if math.isnan(expected):
+                    require(math.isnan(actual))
+                elif expected == 0 or math.isinf(expected):
+                    require(struct.pack("<d", actual) == struct.pack("<d", expected))
+                else:
+                    require(abs(actual-expected) <= 2*math.ulp(expected))
+    print(f"wasm{width} Flang and C++ binary64 sin cos exp log sqrt passed")
     require([f["check"](s, n) for n in (-1, 0, 3, 4)] == [-1, 0, 42, -1])
     require([f["section"](s, n) for n in (0, 1, 0)] == [42, -20, 42])
     require([f["reduction"](s, n) for n in (0, 1, 2, 0)] == [38, -17, -17, 38])

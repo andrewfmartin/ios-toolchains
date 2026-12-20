@@ -117,3 +117,11 @@ It requires writable, conforming result storage disjoint from both inputs.
 The build rejects allocator references in that object. The raw runtime
 traps on shape errors, so callers must check descriptors before entry.
 Ordinary lowered MATMUL retains its allocating path.
+
+The memory64 libc archive includes the pinned wasi-libc musl binary64
+sin, cos, exp and log implementations and their reduction helpers. The
+WebAssembly floating-point barrier header has no pointer-width dependency.
+Both targets exercise these functions and hardware-lowered sqrt through
+C++ and BIND(C) Fortran with signed zero, subnormals, large angles,
+overflow, invalid domains and reuse. The finite comparison tolerance of
+two host ulps applies to the executed inputs only.

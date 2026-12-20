@@ -57,6 +57,15 @@ for src in dlmalloc/src/dlmalloc.c libc-bottom-half/sources/{errno,__errno_locat
     clang "${flags[@]}" -D_GNU_SOURCE -fno-builtin -DBULK_MEMORY_THRESHOLD=32 \
         -Dmalloc_getpagesize=65536 -c "$src" -o "$(basename "$src").o"
 done
+# Only use the existing WebAssembly floating point barriers. All data
+# types and ABI headers come from the target sysroot.
+musl=libc-top-half/musl
+for name in sin cos __sin __cos __rem_pio2 __rem_pio2_large scalbn floor fabs \
+            exp exp_data log log_data __math_invalid __math_divzero __math_oflow __math_uflow __math_xflow; do
+    clang "${flags[@]}" -D_GNU_SOURCE '-Dhidden=__attribute__((visibility("hidden")))' \
+        -iquote "$musl/arch/wasm32" -iquote "$musl/src/internal" \
+        -c "$musl/src/math/$name.c" -o "$name.c.o"
+done
 for src in ../llvm-src/libcxx/src/{new_handler,new_helpers,string}.cpp \
            ../llvm-src/libcxxabi/src/stdlib_new_delete.cpp "$here/traps.cpp"; do
     clang++ "${flags[@]}" -std=c++20 -fno-exceptions -fno-rtti -I../llvm-src/libcxx/src \

@@ -41,3 +41,22 @@ function section(invalid) bind(c) result(value)
  end interface
  value = descend(x, invalid)
 end function
+
+function intrinsic_math(op,x) result(y) bind(c)
+ use, intrinsic :: iso_c_binding
+ integer(c_int), value :: op
+ real(c_double), value :: x
+ real(c_double) :: y
+ select case(op)
+ case(0)
+  y = sin(x)
+ case(1)
+  y = cos(x)
+ case(2)
+  y = exp(x)
+ case(3)
+  y = log(x)
+ case default
+  y = sqrt(x)
+ end select
+end function

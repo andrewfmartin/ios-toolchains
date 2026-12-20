@@ -80,6 +80,16 @@ for width in (32, 64):
         raise RuntimeError("nonconforming matrix dimensions accepted")
     s, f = instantiate(f"mixed{width}.wasm", width)
     require(f["product"](s, 0) == 1)
+    for mismatch in (3, 4):
+        require(f["product"](s, 2) == 1)
+        try:
+            f["product"](s, mismatch)
+        except w.Trap as exc:
+            require(exc.trap_code == w.TrapCode.UNREACHABLE)
+        else:
+            raise RuntimeError("direct MATMUL shape mismatch accepted")
+        s, f = instantiate(f"mixed{width}.wasm", width)
+    require(f["product"](s, 2) == 1)
     high = 1 << (width - 2)
     require(f["pass"](s, high) == high + width // 8)
     require(all(f["powcheck"](s, n) == 1 for n in (0, -1, 3)))

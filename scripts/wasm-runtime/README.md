@@ -110,3 +110,10 @@ the complete inventory and local package pins. Restore execute permission
 on bin/flang after ZIP extraction. The driver still requires the pinned
 Linux shared libraries, Clang and wasm-ld. Use the extracted sysroot via
 --sysroot and select lib/wasm32-wasi or lib/wasm64-wasi explicitly.
+
+For rank-two REAL(8) products the runtime archive also supplies the LLVM
+22.1.8 entry point _FortranAMatmulDirectReal8Real8 in a separate object.
+It requires writable, conforming result storage disjoint from both inputs.
+The build rejects allocator references in that object. The raw runtime
+traps on shape errors, so callers must check descriptors before entry.
+Ordinary lowered MATMUL retains its allocating path.

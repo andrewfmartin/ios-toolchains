@@ -122,14 +122,19 @@ int assignment(int invalid) {
 }
 
 extern void multiply_matrix(const CFI_cdesc_t *,const CFI_cdesc_t *,CFI_cdesc_t *);
+extern void _FortranAMatmulDirectReal8Real8(CFI_cdesc_t *, const CFI_cdesc_t *,
+                                            const CFI_cdesc_t *, const char *, int);
 int product(int invalid) {
  double a[] = {1,2,3,4,5,6}, b[] = {1,0,1,0,1,0}, c[4] = {0};
  CFI_CDESC_T(2) x = {0}, y = {0}, z = {0};
  CFI_cdesc_t *left=(CFI_cdesc_t *)&x, *right=(CFI_cdesc_t *)&y, *dst=(CFI_cdesc_t *)&z;
- CFI_index_t m[] = {2,3}, n[] = {invalid ? 2 : 3,2}, out[] = {2,2};
+ CFI_index_t m[] = {2,3}, n[] = {(invalid & 1) ? 2 : 3,2}, out[] = {invalid == 4 ? 1 : 2,2};
  if (CFI_establish(left,a,CFI_attribute_other,CFI_type_double,0,2,m) ||
      CFI_establish(right,b,CFI_attribute_other,CFI_type_double,0,2,n) ||
      CFI_establish(dst,c,CFI_attribute_other,CFI_type_double,0,2,out)) return -1;
- multiply_matrix(left,right,dst);
+ if (invalid >= 2)
+   _FortranAMatmulDirectReal8Real8(dst,left,right,"product",1);
+ else
+   multiply_matrix(left,right,dst);
  return c[0]==6 && c[1]==8 && c[2]==3 && c[3]==4;
 }

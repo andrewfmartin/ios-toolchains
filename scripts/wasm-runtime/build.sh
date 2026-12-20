@@ -164,7 +164,14 @@ for b in 32 64; do
     clang --target="$triple" -O2 -c assign-selected.bc -o assign-selected.o
     llvm-nm -u assign-selected.o > undefined.txt
     if grep -Ev ' U (__stack_pointer|__indirect_function_table|malloc|free|memcpy|memmove|memset|strlen)$' undefined.txt; then exit 1; fi
+    # Keep the caller-owned intrinsic separately selectable. Closure at
+    # object level prevents an accidental temporary allocator dependency.
+    opt -passes='internalize,globaldce,default<O2>,globaldce' \
+        -internalize-public-api-list=_FortranAMatmulDirectReal8Real8 assignment.bc -o direct.bc
+    clang --target="$triple" -O2 -c direct.bc -o direct.o
+    llvm-nm -u direct.o > undefined.txt
+    if grep -Ev ' U (__stack_pointer|__indirect_function_table|memcpy|memmove|memset)$' undefined.txt; then exit 1; fi
     source "$here/internal-io.sh"
-    llvm-ar rcs "$lib/libflang_rt.a" power-rt.o binding.o selected.o allocation.o assign-selected.o internal.o transfer.o
+    llvm-ar rcs "$lib/libflang_rt.a" power-rt.o binding.o selected.o allocation.o assign-selected.o internal.o transfer.o direct.o
 done
 source "$here/accept.sh"

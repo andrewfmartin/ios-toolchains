@@ -14,6 +14,7 @@ find . -type f ! -path ./SHA256SUMS -printf '%P\0' |
 cmp "$here/packages.sha256" sysroot/packages.sha256
 test -s bin/flang
 test -s sysroot/licenses/llvm-debian.txt
+test -s sysroot/licenses/libc.txt
 test -s sysroot/lib/wasm32-wasi/traps.o
 for width in 32 64; do
     target=wasm$width-wasi

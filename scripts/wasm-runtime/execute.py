@@ -131,6 +131,17 @@ for width in (32, 64):
         require(matrix(s, *args) == -1)
     memory.write(s, b"11,22,33,44", address)
     require(matrix(s, 11, 2, 2) == 143)
+    decimal = f["matrix_decimal"]
+    for data, expected in [(b"-1.25,2e0,.5,-3", b"3.25"), (b"1,2,3", -2),
+                           (b"1,2,3,4x", -3), (b"1,2,3,nan", -3), (b"1,2,3,-inf", -3),
+                           (b"1,2,3,1e309", -3), (b"1,2,3,1e-999", -3),
+                           (b"1e308,1e308,1e308,1e308", -5), (b"1.25,0,0,0", b"2.5")]:
+        memory.write(s, data, address)
+        size = decimal(s, len(data), 2, 2)
+        if isinstance(expected, bytes):
+            require(size == len(expected) and memory.read(s, address, address + size) == expected)
+        else:
+            require(size == expected and memory.read(s, address, address + len(data)) == data)
     for i in range(2):
         total = 5000050000 if width == 64 else 5000050000 % (1 << 32)
         require(f["transform"](s, 100000) == total)
@@ -149,7 +160,7 @@ for width in (32, 64):
         raise RuntimeError("oversized vector succeeded")
     s, f = instantiate(f"containers{width}.wasm", width)
     require(f["transform"](s, 3) == 6)
-    print(f"wasm{width} C++ text to CFI reduction, vector, string, reuse, allocation refusal, abort and fresh instance passed")
+    print(f"wasm{width} C++ integer and decimal text to CFI reduction, vector, string, reuse, allocation refusal, abort and fresh instance passed")
 
     s, f = instantiate(f"formatted{width}.wasm", width)
     memory = f["memory"]

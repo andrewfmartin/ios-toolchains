@@ -92,8 +92,10 @@ for b in 32 64; do
     clang++ --target=wasm$b-unknown-wasi --sysroot="$out/sysroot" -ffreestanding -fno-exceptions \
         -fno-rtti -std=c++20 -O2 -c "$here/containers.cpp" -o "containers$b.o"
     cpp=(wasm-ld -mwasm$b --fatal-warnings --no-entry --export=transform --export=append --export=reserve
-         --export=matrix_input --export=matrix_text "containers$b.o" "${extra[@]}" -L"$lib"
+         --export=matrix_input --export=matrix_text --export=matrix_decimal "containers$b.o" "${extra[@]}" -L"$lib"
          -lflang_rt -lc++ -lc++abi -lc "$lib/libclang_rt.builtins-wasm$b.a")
+    reject 'undefined symbol: .*to_chars\(' wasm-ld -mwasm$b --fatal-warnings --no-entry \
+        --export=matrix_decimal "containers$b.o" "runtime$b.o" -L"$lib" -lflang_rt -lc -o invalid.wasm
     reject 'undefined symbol: runtime_matrix' "${cpp[@]}" -o invalid.wasm
     "${cpp[@]}" "runtime$b.o" -o "$out/modules/containers$b.wasm"
 done

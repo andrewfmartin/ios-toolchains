@@ -20,6 +20,7 @@ while read -r digest url; do
         */llvm-project-*.tar.xz)
             mkdir "$work/llvm-src"
             tar xf "$file" -C "$work/llvm-src" --strip-components=1 --wildcards \
+                '*/libc/shared/*' '*/libc/src/__support/*' '*/libc/hdr/*' '*/libc/include/*' '*/libc/LICENSE.TXT' \
                 '*/libcxx/src/*' '*/libcxxabi/src/*' '*/libcxxabi/include/*' \
                 '*/libcxx/LICENSE.TXT' '*/libcxxabi/LICENSE.TXT' '*/flang/LICENSE.TXT' \
                 '*/flang/lib/Optimizer/CodeGen/TypeConverter.cpp' '*/flang/lib/Frontend/CompilerInvocation.cpp' \
@@ -44,14 +45,16 @@ lib="$PWD/sysroot/lib/wasm64-wasi"
 mkdir -p "$inc/c++" "$lib" sysroot/licenses
 cp -R "$LLVM/include/wasm32-wasi/c++/v1" "$inc/c++/"
 cp LICENSE* libc-top-half/musl/COPYRIGHT sysroot/licenses/
-for component in compiler-rt flang flang-rt libcxx libcxxabi; do
+for component in libc compiler-rt flang flang-rt libcxx libcxxabi; do
     cp "../llvm-src/$component/LICENSE.TXT" "sysroot/licenses/$component.txt"
 done
 flags=(--target=wasm64-unknown-wasi --sysroot="$PWD/sysroot" -O2 -Wno-deprecated
        -ffunction-sections -fdata-sections -ffile-prefix-map="$work"=.)
-clang "${flags[@]}" -D_GNU_SOURCE -fno-builtin \
-    '-Dweak_alias(old,new)=extern __typeof__(old) new __attribute__((__weak__,__alias__(#old)))' \
-    -c libc-top-half/musl/src/ctype/toupper.c -o toupper.c.o
+for name in toupper tolower isalnum isxdigit isspace; do
+    clang "${flags[@]}" -D_GNU_SOURCE -fno-builtin \
+        '-Dweak_alias(old,new)=extern __typeof__(old) new __attribute__((__weak__,__alias__(#old)))' \
+        -c libc-top-half/musl/src/ctype/"$name.c" -o "$name.c.o"
+done
 for src in dlmalloc/src/dlmalloc.c libc-bottom-half/sources/{errno,__errno_location,sbrk,abort}.c \
            cloud-errno.c libc-top-half/musl/src/string/{memcpy,memset,memmove,memcmp,memchr,strlen}.c; do
     clang "${flags[@]}" -D_GNU_SOURCE -fno-builtin -DBULK_MEMORY_THRESHOLD=32 \
@@ -66,14 +69,14 @@ for name in sin cos __sin __cos __rem_pio2 __rem_pio2_large scalbn floor fabs \
         -iquote "$musl/arch/wasm32" -iquote "$musl/src/internal" \
         -c "$musl/src/math/$name.c" -o "$name.c.o"
 done
-for src in ../llvm-src/libcxx/src/{new_handler,new_helpers,string}.cpp \
+for src in ../llvm-src/libcxx/src/{new_handler,new_helpers,string,charconv,ryu/d2fixed,ryu/d2s,ryu/f2s}.cpp \
            ../llvm-src/libcxxabi/src/stdlib_new_delete.cpp "$here/traps.cpp"; do
-    clang++ "${flags[@]}" -std=c++20 -fno-exceptions -fno-rtti -I../llvm-src/libcxx/src \
+    clang++ "${flags[@]}" -std=c++20 -fno-exceptions -fno-rtti -I../llvm-src/libcxx/src -I../llvm-src/libc \
         -I../llvm-src/libcxxabi/include -I../llvm-src/libcxxabi/src \
         -D_LIBCPP_BUILDING_LIBRARY -D_LIBCXXABI_BUILDING_LIBRARY -c "$src" -o "$(basename "$src").o"
 done
 llvm-ar rcs "$lib/libc.a" *.c.o
-llvm-ar rcs "$lib/libc++.a" string.cpp.o new_handler.cpp.o new_helpers.cpp.o traps.cpp.o
+llvm-ar rcs "$lib/libc++.a" string.cpp.o new_handler.cpp.o new_helpers.cpp.o traps.cpp.o {charconv,d2fixed,d2s,f2s}.cpp.o
 llvm-ar rcs "$lib/libc++abi.a" stdlib_new_delete.cpp.o
 cp "$LLVM/lib/clang/22/lib/wasi/libclang_rt.builtins-wasm64.a" "$lib/"
 cp "$here/packages.sha256" sysroot/

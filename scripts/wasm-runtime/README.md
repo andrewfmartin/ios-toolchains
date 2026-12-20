@@ -132,3 +132,11 @@ two-dimensional sections at scales of 2^600 and 2^-600, with nonfinite
 padding outside the view. Invalid bounds return before entering Fortran.
 The total reduction adds no allocator or host imports to the reduction
 object. Dimension-specific array results are outside this selection.
+
+The memory64 C++ archive includes LLVM 22.1.8 floating charconv and Ryu
+with the matching LLVM libc support headers and wasi-libc character
+classification. Both widths parse finite decimal fields with from_chars,
+lend a rank-two matrix to the same Flang reduction and emit the result
+with to_chars. matrix_decimal returns a positive byte count on success.
+Malformed, out-of-range or nonfinite input and nonfinite reductions leave
+the input bytes intact. The existing unsigned matrix_text ABI is unchanged.
